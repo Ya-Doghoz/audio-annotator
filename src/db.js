@@ -2,18 +2,15 @@ import Database from 'better-sqlite3';
 import fs from 'node:fs';
 import path from 'node:path';
 
-export function openDatabase(dataDir) {
-  fs.mkdirSync(dataDir, { recursive: true });
-  const db = new Database(path.join(dataDir, 'audio-annotator.sqlite'));
-  db.pragma('journal_mode = WAL');
-  db.pragma('foreign_keys = ON');
-  db.exec(`
-    CREATE TABLE IF NOT EXISTS project (
+const MIGRATIONS = [{
+  version: 1,
+  sql: `
+    CREATE TABLE project (
       id INTEGER PRIMARY KEY CHECK (id = 1),
       name TEXT NOT NULL,
       created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
     );
-    CREATE TABLE IF NOT EXISTS recordings (
+    CREATE TABLE recordings (
       id TEXT PRIMARY KEY,
       original_name TEXT NOT NULL,
       stored_name TEXT NOT NULL UNIQUE,
@@ -22,13 +19,13 @@ export function openDatabase(dataDir) {
       sha256 TEXT NOT NULL,
       created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
     );
-    CREATE TABLE IF NOT EXISTS speakers (
+    CREATE TABLE speakers (
       id TEXT PRIMARY KEY,
       label TEXT NOT NULL,
       notes TEXT NOT NULL DEFAULT '',
       created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
     );
-    CREATE TABLE IF NOT EXISTS segments (
+    CREATE TABLE segments (
       id TEXT PRIMARY KEY,
       recording_id TEXT NOT NULL REFERENCES recordings(id) ON DELETE CASCADE,
       start_time REAL NOT NULL CHECK (start_time >= 0),
@@ -39,16 +36,34 @@ export function openDatabase(dataDir) {
       created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
       updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
     );
-    CREATE TABLE IF NOT EXISTS segment_speakers (
+    CREATE TABLE segment_speakers (
       segment_id TEXT NOT NULL REFERENCES segments(id) ON DELETE CASCADE,
       speaker_id TEXT NOT NULL REFERENCES speakers(id) ON DELETE CASCADE,
       PRIMARY KEY (segment_id, speaker_id)
     );
-    CREATE INDEX IF NOT EXISTS idx_segments_recording_time
+    CREATE INDEX idx_segments_recording_time
       ON segments(recording_id, start_time, end_time);
-  `);
-  const project = db.prepare('SELECT id FROM project WHERE id = 1').get();
-  if (!project) db.prepare('INSERT INTO project (id, name) VALUES (1, ?)').run('My annotation project');
+    INSERT INTO project (id, name) VALUES (1, 'My annotation project');
+  `
+}];
+
+export function openDatabase(dataDir) {
+  fs.mkdirSync(dataDir, { recursive: true });
+  const db = new Database(path.join(dataDir, 'audio-annotator.sqlite'));
+  db.pragma('journal_mode = WAL');
+  db.pragma('foreign_keys = ON');
+  db.exec(`CREATE TABLE IF NOT EXISTS schema_migrations (
+    version INTEGER PRIMARY KEY,
+    applied_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+  )`);
+  const currentVersion = db.prepare('SELECT COALESCE(MAX(version), 0) AS version FROM schema_migrations').get().version;
+  for (const migration of MIGRATIONS) {
+    if (migration.version <= currentVersion) continue;
+    db.transaction(() => {
+      db.exec(migration.sql);
+      db.prepare('INSERT INTO schema_migrations (version) VALUES (?)').run(migration.version);
+    })();
+  }
   return db;
 }
 
