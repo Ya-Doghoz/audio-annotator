@@ -2,6 +2,8 @@
 
 Status: Active — execution proceeds incrementally; no maintainer approval phase.
 
+Legend: [x] implemented and verified by current automated checks; [ ] not complete.
+
 Tasks may be refined as implementation reveals details. Maintain requirement traceability without routine sign-off.
 
 ## Phase 0 — Engineering discovery
