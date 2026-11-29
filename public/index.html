@@ -1,0 +1,58 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#101b2a">
+  <title>Audio Annotator</title>
+  <link rel="stylesheet" href="/styles.css">
+</head>
+<body>
+  <header class="topbar">
+    <a class="brand" href="/">Audio Annotator</a>
+    <div class="project-name"><span class="status-dot"></span><span id="projectName">My annotation project</span></div>
+    <span id="saveState" class="save-state">Local workspace</span>
+  </header>
+  <main class="layout">
+    <aside class="sidebar">
+      <section class="panel">
+        <div class="section-heading"><h2>Recording</h2><span class="muted" id="recordingCount">0 files</span></div>
+        <label class="upload-button" for="audioFile">＋ Import audio</label>
+        <input id="audioFile" type="file" accept="audio/*,.wav,.flac,.opus">
+        <p class="hint">Audio stays on this device. Up to 512 MB per file.</p>
+        <div id="recordings" class="recording-list"></div>
+      </section>
+      <section class="panel speakers-panel">
+        <div class="section-heading"><h2>Speakers</h2><button id="addSpeaker" class="small-button">＋ Add</button></div>
+        <div id="speakers" class="speaker-list"></div>
+        <p class="hint">Create speakers whenever you need them. Segments may remain unassigned.</p>
+      </section>
+    </aside>
+    <section class="workspace">
+      <div class="workspace-heading">
+        <div><p class="eyebrow">ANNOTATION WORKSPACE</p><h1 id="recordingTitle">Choose a recording</h1></div>
+        <span id="duration" class="duration">00:00.000</span>
+      </div>
+      <div class="player panel">
+        <audio id="audio" controls preload="metadata"></audio>
+        <div class="wave-heading"><span>Waveform / range selection</span><span class="muted">Drag across the waveform to select a time range</span></div>
+        <canvas id="waveform" height="144" aria-label="Audio waveform. Drag to select a time range."></canvas>
+        <div class="selection-row"><span id="selectionLabel">No range selected</span><button id="createSegment" disabled>Create speech segment</button></div>
+      </div>
+      <section class="segments-section">
+        <div class="section-heading"><div><p class="eyebrow">ANNOTATION TRACKS</p><h2>Speech segments</h2></div><span class="muted" id="segmentCount">0 segments</span></div>
+        <div id="segments" class="segments-list"><div class="empty-state">Import a recording to begin annotating.</div></div>
+      </section>
+    </section>
+  </main>
+  <template id="segmentTemplate">
+    <article class="segment-card">
+      <div class="segment-time"><label>Start <input class="start" type="number" min="0" step="0.001"></label><label>End <input class="end" type="number" min="0" step="0.001"></label></div>
+      <div class="segment-main"><div class="segment-speakers"></div><textarea class="transcript" rows="2" placeholder="Enter transcript text…"></textarea>
+        <div class="segment-actions"><select class="text-status"><option value="draft">Draft</option><option value="uncertain">Uncertain</option><option value="reviewed">Reviewed</option><option value="unintelligible">Unintelligible</option></select><button class="save-segment small-button">Save</button><button class="delete-segment small-button danger">Delete</button></div>
+      </div>
+    </article>
+  </template>
+  <script type="module" src="/app.js"></script>
+</body>
+</html>
