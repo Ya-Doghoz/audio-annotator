@@ -156,3 +156,16 @@ Before implementation beyond the foundation slice:
 - The chosen waveform/audio dependencies have license and performance evidence.
 - Schema diagram and JSON interchange examples are reviewed.
 - Slice 0 tasks and acceptance tests are agreed.
+
+
+## 9. Foundation implementation decisions
+
+The first runtime slice uses:
+- **Node.js 22+ and Express 5** for a small loopback-only local HTTP server.
+- **better-sqlite3** for transactional local metadata operations. Schema changes are tracked in `schema_migrations`.
+- **Vanilla browser JavaScript and CSS** rather than a frontend framework, keeping the first release dependency-light.
+- **Native HTML audio playback** and a Canvas waveform generated with the Web Audio API. The initial browser decoder skips waveform decoding above 150 MB to avoid excessive memory use; playback remains available.
+- **Multer** for bounded local audio import (512 MB maximum), with extension allowlisting, random stored filenames, and SHA-256 integrity hashes.
+- **Node's built-in test runner** for domain and SQLite invariants.
+
+These choices are pragmatic for the first usable slice. The waveform strategy must be replaced or augmented with streaming/precomputed peak data before claiming support for very long recordings. Audio-event lanes, project packaging, import/export, and full audit/undo remain subsequent slices.
