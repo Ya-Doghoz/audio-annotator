@@ -46,7 +46,13 @@ function renderSpeakers() {
     row.append(input); root.append(row);
   });
 }
-function renderNewSpeakerSelect() {\n  const select=$('#speakerForNew'); if(!select)return; const previous=select.value; select.replaceChildren();\n  const none=document.createElement('option'); none.value=''; none.textContent='Unassigned'; select.append(none);\n  state.speakers.forEach(s=>{const option=document.createElement('option');option.value=s.id;option.textContent=s.label;select.append(option);});\n  if(state.speakers.some(s=>s.id===previous))select.value=previous;\n}\nfunction renderSegments() {
+function renderNewSpeakerSelect() {
+  const select=$('#speakerForNew'); if(!select)return; const previous=select.value; select.replaceChildren();
+  const none=document.createElement('option'); none.value=''; none.textContent='Unassigned'; select.append(none);
+  state.speakers.forEach(s=>{const option=document.createElement('option');option.value=s.id;option.textContent=s.label;select.append(option);});
+  if(state.speakers.some(s=>s.id===previous))select.value=previous;
+}
+function renderSegments() {
   const root=$('#segments'); root.replaceChildren();
   const items=state.segments.filter(s=>s.recordingId===state.recordingId);
   $('#segmentCount').textContent=`${items.length} segments`;
