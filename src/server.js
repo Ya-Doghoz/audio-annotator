@@ -6,6 +6,7 @@ import crypto from 'node:crypto';
 import { createReadStream } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { openDatabase, readState } from './db.js';
+import { isValidTimeRange, normalizeSpeakerIds, normalizeTranscript, isValidTextStatus } from './domain.js';
 
 const ROOT = path.dirname(fileURLToPath(import.meta.url));
 const DATA_DIR = path.resolve(process.env.ANNOTATOR_DATA_DIR || path.join(ROOT, '..', 'data'));
@@ -31,7 +32,6 @@ const upload = multer({
 });
 
 const fail = (res, status, message) => res.status(status).json({ error: message });
-const validTime = (start, end) => Number.isFinite(start) && Number.isFinite(end) && start >= 0 && end > start;
 
 app.get('/api/health', (_req, res) => res.json({ ok: true, storage: 'local' }));
 app.get('/api/state', (_req, res) => res.json(readState(db)));
@@ -89,15 +89,16 @@ app.patch('/api/speakers/:id', (req, res) => {
 app.post('/api/segments', (req, res) => {
   const { recordingId, start, end, text = '', textStatus = 'draft', speakerIds = [] } = req.body || {};
   if (!recordingId || !db.prepare('SELECT id FROM recordings WHERE id = ?').get(recordingId)) return fail(res, 404, 'Recording not found');
-  if (!validTime(start, end)) return fail(res, 400, 'Invalid time interval');
-  if (!Array.isArray(speakerIds) || speakerIds.length > 50) return fail(res, 400, 'Invalid speaker list');
-  if (!['draft','uncertain','reviewed','unintelligible'].includes(textStatus)) return fail(res, 400, 'Invalid text status');
+  if (!isValidTimeRange(start, end)) return fail(res, 400, 'Invalid time interval');
+  let normalizedSpeakers;
+  try { normalizedSpeakers = normalizeSpeakerIds(speakerIds); } catch { return fail(res, 400, 'Invalid speaker list'); }
+  if (!isValidTextStatus(textStatus)) return fail(res, 400, 'Invalid text status');
   const insert = db.transaction(() => {
     const id = crypto.randomUUID();
     db.prepare('INSERT INTO segments (id, recording_id, start_time, end_time, text, text_status) VALUES (?, ?, ?, ?, ?, ?)')
-      .run(id, recordingId, start, end, String(text).slice(0, 20000), textStatus);
+      .run(id, recordingId, start, end, normalizeTranscript(String(text)), textStatus);
     const link = db.prepare('INSERT INTO segment_speakers (segment_id, speaker_id) VALUES (?, ?)');
-    for (const speakerId of new Set(speakerIds)) {
+    for (const speakerId of normalizedSpeakers) {
       if (!db.prepare('SELECT id FROM speakers WHERE id = ?').get(speakerId)) throw new Error('Unknown speaker');
       link.run(id, speakerId);
     }
@@ -117,7 +118,8 @@ app.patch('/api/segments/:id', (req, res) => {
   const speakerIds = req.body.speakerIds;
   if (!validTime(start, end)) return fail(res, 400, 'Invalid time interval');
   if (!['draft','uncertain','reviewed','unintelligible'].includes(textStatus)) return fail(res, 400, 'Invalid text status');
-  if (speakerIds !== undefined && (!Array.isArray(speakerIds) || speakerIds.length > 50)) return fail(res, 400, 'Invalid speaker list');
+  let normalizedSpeakers;
+  if (speakerIds !== undefined) { try { normalizedSpeakers = normalizeSpeakerIds(speakerIds); } catch { return fail(res, 400, 'Invalid speaker list'); } }
   try {
     const update = db.transaction(() => {
       db.prepare('UPDATE segments SET start_time=?, end_time=?, text=?, text_status=?, updated_at=CURRENT_TIMESTAMP WHERE id=?')
