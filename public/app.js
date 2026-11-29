@@ -21,7 +21,7 @@ async function refresh() {
   const data = await api('/api/state');
   Object.assign(state, data);
   $('#projectName').textContent = state.project.name;
-  renderRecordings(); renderSpeakers(); renderSegments();
+  renderRecordings(); renderSpeakers(); renderNewSpeakerSelect(); renderSegments();
 }
 function renderRecordings() {
   $('#recordingCount').textContent = `${state.recordings.length} files`;
@@ -46,7 +46,7 @@ function renderSpeakers() {
     row.append(input); root.append(row);
   });
 }
-function renderSegments() {
+function renderNewSpeakerSelect() {\n  const select=$('#speakerForNew'); if(!select)return; const previous=select.value; select.replaceChildren();\n  const none=document.createElement('option'); none.value=''; none.textContent='Unassigned'; select.append(none);\n  state.speakers.forEach(s=>{const option=document.createElement('option');option.value=s.id;option.textContent=s.label;select.append(option);});\n  if(state.speakers.some(s=>s.id===previous))select.value=previous;\n}\nfunction renderSegments() {
   const root=$('#segments'); root.replaceChildren();
   const items=state.segments.filter(s=>s.recordingId===state.recordingId);
   $('#segmentCount').textContent=`${items.length} segments`;
@@ -154,7 +154,7 @@ $('#addSpeaker').onclick=async()=>{
 $('#audioFile').addEventListener('change',async event=>{
   const file=event.target.files?.[0];if(!file)return;
   const form=new FormData();form.append('audio',file);notify('Importing audio…');
-  try{await api('/api/recordings',{method:'POST',body:form});await refresh();const latest=state.recordings.at(-1);await selectRecording(latest.id);notify('Recording imported locally');}
+  try{const imported=await api('/api/recordings',{method:'POST',body:form});await refresh();await selectRecording(imported.id);notify('Recording imported locally');}
   catch(e){notify(e.message,true);}finally{event.target.value='';}
 });
 window.addEventListener('resize',resizeCanvas);
