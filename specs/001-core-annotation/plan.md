@@ -34,15 +34,16 @@ Core entities:
 - SchemaMigration
 
 Important distinction:
-- A speech segment is a timed annotation unit; speaker assignment is a separate relation.
-- Multiple separate segments can overlap.
-- A segment may be unassigned.
-- A segment may link to more than one speaker if needed.
+- A speech segment is a timed utterance annotation; speaker assignment is a separate relation.
+- Ordinary simultaneous utterances should be represented as separate speaker-specific segments, each with independent optional text.
+- A segment may be unassigned while being annotated.
+- A segment may link to more than one speaker for genuinely shared/ambiguous vocal events, without combining distinct utterance text.
+- Multiple segments can overlap arbitrarily.
 - An audio event is a separate timed annotation lane and may overlap any speech segment.
 - Speaker identity, display label, and optional voice reference are separate concepts.
 - Unknown attribution is represented explicitly, not by inventing a real identity.
 
-The plan must decide whether to represent a multi-speaker shared utterance as one segment linked to multiple speakers, separate overlapping speaker-specific segments, or both. Preserve enough structure to distinguish these cases.
+The schema and UI must preserve both independent overlapping speech and the optional multi-speaker association without forcing the annotator into either representation.
 
 ## 3. Suggested package layout
 
