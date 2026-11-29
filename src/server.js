@@ -116,18 +116,18 @@ app.patch('/api/segments/:id', (req, res) => {
   const text = req.body.text ?? current.text;
   const textStatus = req.body.textStatus ?? current.text_status;
   const speakerIds = req.body.speakerIds;
-  if (!validTime(start, end)) return fail(res, 400, 'Invalid time interval');
-  if (!['draft','uncertain','reviewed','unintelligible'].includes(textStatus)) return fail(res, 400, 'Invalid text status');
+  if (!isValidTimeRange(start, end)) return fail(res, 400, 'Invalid time interval');
+  if (!isValidTextStatus(textStatus)) return fail(res, 400, 'Invalid text status');
   let normalizedSpeakers;
   if (speakerIds !== undefined) { try { normalizedSpeakers = normalizeSpeakerIds(speakerIds); } catch { return fail(res, 400, 'Invalid speaker list'); } }
   try {
     const update = db.transaction(() => {
       db.prepare('UPDATE segments SET start_time=?, end_time=?, text=?, text_status=?, updated_at=CURRENT_TIMESTAMP WHERE id=?')
-        .run(start, end, String(text).slice(0, 20000), textStatus, req.params.id);
+        .run(start, end, normalizeTranscript(String(text)), textStatus, req.params.id);
       if (speakerIds !== undefined) {
         const link = db.prepare('INSERT INTO segment_speakers (segment_id, speaker_id) VALUES (?, ?)');
         db.prepare('DELETE FROM segment_speakers WHERE segment_id = ?').run(req.params.id);
-        for (const speakerId of new Set(speakerIds)) {
+        for (const speakerId of normalizedSpeakers) {
           if (!db.prepare('SELECT id FROM speakers WHERE id = ?').get(speakerId)) throw new Error('Unknown speaker');
           link.run(req.params.id, speakerId);
         }
