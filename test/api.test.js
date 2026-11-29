@@ -35,6 +35,10 @@ test('local API imports audio and preserves overlapping, editable speaker annota
     await new Promise(resolve=>setTimeout(resolve,100));
   }
   assert.equal(ready,true,'server should start on loopback');
+  const rejectedHost=await fetch(base+'/api/health',{headers:{Host:'attacker.example'}});
+  assert.equal(rejectedHost.status,403);
+  const rejectedOrigin=await fetch(base+'/api/health',{headers:{Origin:'https://attacker.example'}});
+  assert.equal(rejectedOrigin.status,403);
 
   const form=new FormData();
   form.append('audio',new Blob([Buffer.from('synthetic audio fixture')],{type:'audio/wav'}),'fixture.wav');
