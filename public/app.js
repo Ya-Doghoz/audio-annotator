@@ -1,0 +1,161 @@
+const $ = (selector, root = document) => root.querySelector(selector);
+const state = { project:null, recordings:[], speakers:[], segments:[], recordingId:null, duration:0, peaks:[], selection:null, drag:null };
+const audio = $('#audio'), canvas = $('#waveform'), ctx = canvas.getContext('2d');
+
+async function api(url, options = {}) {
+  const response = await fetch(url, options);
+  const data = response.status === 204 ? {} : await response.json().catch(() => ({}));
+  if (!response.ok) throw new Error(data.error || `Request failed (${response.status})`);
+  return data;
+}
+function notify(message, error = false) {
+  $('#saveState').textContent = message;
+  $('#saveState').style.color = error ? '#ff9eaa' : '';
+}
+function fmt(seconds) {
+  const ms = Math.round((seconds % 1) * 1000);
+  const whole = Math.floor(seconds);
+  return `${String(Math.floor(whole/60)).padStart(2,'0')}:${String(whole%60).padStart(2,'0')}.${String(ms).padStart(3,'0')}`;
+}
+async function refresh() {
+  const data = await api('/api/state');
+  Object.assign(state, data);
+  $('#projectName').textContent = state.project.name;
+  renderRecordings(); renderSpeakers(); renderSegments();
+}
+function renderRecordings() {
+  $('#recordingCount').textContent = `${state.recordings.length} files`;
+  const root = $('#recordings'); root.replaceChildren();
+  state.recordings.forEach(item => {
+    const button = document.createElement('button');
+    button.className = 'recording-item' + (item.id === state.recordingId ? ' active' : '');
+    const name = document.createElement('span'); name.textContent = item.originalName;
+    const size = document.createElement('small'); size.textContent = `${(item.sizeBytes/1048576).toFixed(1)} MB`;
+    button.append(name,size); button.onclick = () => selectRecording(item.id); root.append(button);
+  });
+}
+function renderSpeakers() {
+  const root = $('#speakers'); root.replaceChildren();
+  state.speakers.forEach(speaker => {
+    const row = document.createElement('div'); row.className='speaker-item';
+    const input = document.createElement('input'); input.value=speaker.label; input.setAttribute('aria-label','Speaker label');
+    input.addEventListener('change', async () => {
+      try { await api(`/api/speakers/${speaker.id}`, {method:'PATCH',headers:{'Content-Type':'application/json'},body:JSON.stringify({label:input.value})}); await refresh(); notify('Saved locally'); }
+      catch(e){ notify(e.message,true); }
+    });
+    row.append(input); root.append(row);
+  });
+}
+function renderSegments() {
+  const root=$('#segments'); root.replaceChildren();
+  const items=state.segments.filter(s=>s.recordingId===state.recordingId);
+  $('#segmentCount').textContent=`${items.length} segments`;
+  if(!items.length){const empty=document.createElement('div');empty.className='empty-state';empty.textContent='No speech segments yet. Select a range on the waveform to create one.';root.append(empty);drawWaveform();return;}
+  for(const item of items){
+    const card=$('#segmentTemplate').content.firstElementChild.cloneNode(true);
+    $('.start',card).value=item.start; $('.end',card).value=item.end;
+    $('.transcript',card).value=item.text; $('.text-status',card).value=item.textStatus;
+    const speakerBox=$('.segment-speakers',card);
+    const none=document.createElement('label'); const noneInput=document.createElement('input');noneInput.type='checkbox';noneInput.checked=item.speakerIds.length===0;noneInput.dataset.none='1';none.append(noneInput,document.createTextNode('Unassigned'));speakerBox.append(none);
+    state.speakers.forEach(speaker=>{
+      const label=document.createElement('label'),input=document.createElement('input');input.type='checkbox';input.value=speaker.id;input.checked=item.speakerIds.includes(speaker.id);label.append(input,document.createTextNode(speaker.label));speakerBox.append(label);
+    });
+    const noneBox=$('[data-none]',card);
+    noneBox.addEventListener('change',()=>{if(noneBox.checked)speakerBox.querySelectorAll('input:not([data-none])').forEach(x=>x.checked=false);});
+    speakerBox.querySelectorAll('input:not([data-none])').forEach(x=>x.addEventListener('change',()=>{if(x.checked)noneBox.checked=false;}));
+    $('.save-segment',card).onclick=async()=>{
+      const speakerIds=[...speakerBox.querySelectorAll('input:not([data-none]):checked')].map(x=>x.value);
+      try{
+        await api(`/api/segments/${item.id}`,{method:'PATCH',headers:{'Content-Type':'application/json'},body:JSON.stringify({
+          start:Number($('.start',card).value),end:Number($('.end',card).value),text:$('.transcript',card).value,
+          textStatus:$('.text-status',card).value,speakerIds
+        })});
+        await refresh();notify('Saved locally');
+      }catch(e){notify(e.message,true);}
+    };
+    $('.delete-segment',card).onclick=async()=>{if(!confirm('Delete this segment?'))return;try{await api(`/api/segments/${item.id}`,{method:'DELETE'});await refresh();notify('Segment deleted');}catch(e){notify(e.message,true);}};
+    root.append(card);
+  }
+  drawWaveform();
+}
+async function selectRecording(id) {
+  state.recordingId=id; const item=state.recordings.find(x=>x.id===id);
+  audio.src=`/media/${id}`; $('#recordingTitle').textContent=item.originalName;
+  state.peaks=[];state.duration=0;state.selection=null;$('#createSegment').disabled=true;
+  renderRecordings();renderSegments();notify('Loading audio…');
+}
+function resizeCanvas() {
+  const rect=canvas.getBoundingClientRect(), ratio=window.devicePixelRatio||1;
+  canvas.width=Math.max(1,Math.floor(rect.width*ratio));canvas.height=Math.floor(144*ratio);
+  ctx.setTransform(ratio,0,0,ratio,0,0);drawWaveform();
+}
+function drawWaveform() {
+  const width=canvas.clientWidth,height=144;ctx.clearRect(0,0,width,height);ctx.fillStyle='#0c1826';ctx.fillRect(0,0,width,height);
+  ctx.strokeStyle='#26394f';ctx.lineWidth=1;ctx.beginPath();ctx.moveTo(0,height/2);ctx.lineTo(width,height/2);ctx.stroke();
+  if(state.peaks.length){
+    const step=Math.max(1,Math.floor(state.peaks.length/Math.max(1,width)));
+    ctx.fillStyle='#70c8b3';
+    for(let x=0;x<width;x++){const p=state.peaks[x*step]||0;const h=Math.max(1,p*58);ctx.fillRect(x,height/2-h,1,h*2);}
+  }else{
+    ctx.fillStyle='#91a3b8';ctx.font='12px system-ui';ctx.textAlign='center';
+    ctx.fillText(state.recordingId?'Waveform unavailable — use the audio player and range fields below':'Import an audio file to display its waveform',width/2,height/2+4);
+  }
+  if(state.duration){
+    for(const segment of state.segments.filter(s=>s.recordingId===state.recordingId)){
+      const x=segment.start/state.duration*width,w=(segment.end-segment.start)/state.duration*width;
+      ctx.fillStyle='rgba(104,160,220,.25)';ctx.fillRect(x,8,w,128);
+    }
+  }
+  if(state.selection){
+    const x=Math.min(state.selection.start,state.selection.end)/Math.max(state.duration,.001)*width;
+    const w=Math.abs(state.selection.end-state.selection.start)/Math.max(state.duration,.001)*width;
+    ctx.fillStyle='rgba(112,200,179,.25)';ctx.fillRect(x,0,w,height);
+    ctx.strokeStyle='#70c8b3';ctx.strokeRect(x+.5,.5,Math.max(0,w-1),height-1);
+  }
+}
+audio.addEventListener('loadedmetadata',async()=>{
+  state.duration=audio.duration||0;$('#duration').textContent=fmt(state.duration);drawWaveform();
+  try{
+    const response=await fetch(audio.src);const buffer=await response.arrayBuffer();
+    if(buffer.byteLength>150*1024*1024)throw new Error('Large file: waveform decoding skipped to protect browser memory');
+    const AudioCtx=window.AudioContext||window.webkitAudioContext;if(!AudioCtx)throw new Error('Web Audio is unavailable');
+    const ac=new AudioCtx();const decoded=await ac.decodeAudioData(buffer);
+    const channel=decoded.getChannelData(0), count=Math.min(3000,Math.floor(channel.length/256));
+    state.peaks=Array.from({length:count},(_,i)=>{let peak=0;const from=i*256,to=Math.min(channel.length,from+256);for(let j=from;j<to;j++)peak=Math.max(peak,Math.abs(channel[j]));return peak;});
+    await ac.close();drawWaveform();notify('Audio ready — local only');
+  }catch(error){state.peaks=[];drawWaveform();notify(error.message,true);}
+});
+audio.addEventListener('timeupdate',()=>{$('#duration').textContent=fmt(audio.currentTime)+' / '+fmt(state.duration);});
+canvas.addEventListener('pointerdown',event=>{
+  if(!state.duration)return;const rect=canvas.getBoundingClientRect(),time=Math.max(0,Math.min(state.duration,(event.clientX-rect.left)/rect.width*state.duration));
+  state.drag=time;state.selection={start:time,end:time};canvas.setPointerCapture(event.pointerId);drawWaveform();
+});
+canvas.addEventListener('pointermove',event=>{
+  if(state.drag===null)return;const rect=canvas.getBoundingClientRect(),time=Math.max(0,Math.min(state.duration,(event.clientX-rect.left)/rect.width*state.duration));
+  state.selection={start:Math.min(state.drag,time),end:Math.max(state.drag,time)};drawWaveform();
+  $('#selectionLabel').textContent=fmt(state.selection.start)+' — '+fmt(state.selection.end);
+});
+canvas.addEventListener('pointerup',()=>{if(state.drag===null)return;state.drag=null;const valid=state.selection&&state.selection.end-state.selection.start>=.01;$('#createSegment').disabled=!valid;if(!valid)state.selection=null;drawWaveform();});
+$('#createSegment').onclick=async()=>{
+  if(!state.selection||!state.recordingId)return;
+  try{
+    const selected=$('#speakerForNew')?.value;
+    const speakerIds=selected?[selected]:[];
+    await api('/api/segments',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({recordingId:state.recordingId,start:state.selection.start,end:state.selection.end,speakerIds})});
+    state.selection=null;$('#createSegment').disabled=true;$('#selectionLabel').textContent='No range selected';await refresh();notify('Segment saved locally');
+  }catch(e){notify(e.message,true);}
+};
+$('#addSpeaker').onclick=async()=>{
+  const label=prompt('Speaker display label (for example: Speaker 1, A, Lecturer)');
+  if(!label?.trim())return;
+  try{await api('/api/speakers',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({label})});await refresh();notify('Speaker created');}
+  catch(e){notify(e.message,true);}
+};
+$('#audioFile').addEventListener('change',async event=>{
+  const file=event.target.files?.[0];if(!file)return;
+  const form=new FormData();form.append('audio',file);notify('Importing audio…');
+  try{await api('/api/recordings',{method:'POST',body:form});await refresh();const latest=state.recordings.at(-1);await selectRecording(latest.id);notify('Recording imported locally');}
+  catch(e){notify(e.message,true);}finally{event.target.value='';}
+});
+window.addEventListener('resize',resizeCanvas);
+resizeCanvas();refresh().catch(e=>notify(e.message,true));
