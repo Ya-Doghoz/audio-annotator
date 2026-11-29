@@ -2,7 +2,7 @@
 
 **Feature ID:** AA-001  
 **Status:** Draft for maintainer review  
-**Version:** 0.1.0  
+**Version:** 0.1.1  
 **Created:** 2026-11-29
 
 ## 1. Problem
@@ -39,7 +39,7 @@ Users need a local tool to inspect recordings and create precise, human-reviewed
 Imports a recording, listens, creates speaker tracks, marks speech intervals, enters text, adds notes/bookmarks, and exports reviewed annotations.
 
 ### U2 — Annotator handling overlapping conversation
-Selects a time range containing multiple voices, adds two or more speakers, creates overlapping segments, and transcribes each voice independently where intelligible.
+Selects a time range containing multiple voices, adds two or more speakers, creates independent speaker-specific utterance segments that may overlap, and transcribes each voice separately where intelligible.
 
 ### U3 — Annotator encountering a new/unknown voice
 Creates a new speaker identity with no reference, or marks identity unresolved. Later adds a voice reference or links the identity to an established speaker without losing segment history.
@@ -73,8 +73,8 @@ Exports annotation JSONL/manifest and a portable project package, then imports c
 - **FR-014:** The system MUST allow text to be entered before or after speaker assignment.
 - **FR-015:** The system MUST allow any segment's start/end, text, speaker links, type, and status to be edited independently.
 - **FR-016:** The system MUST NOT impose a fixed maximum number of speakers in a recording.
-- **FR-017:** The system MUST permit overlapping segments, including multiple segments for different speakers at the same time.
-- **FR-018:** The system MUST permit one segment/utterance annotation to link to multiple speakers when the annotator needs to represent a shared/ambiguous vocal event; the data model must not assume exactly one speaker per segment.
+- **FR-017:** The system MUST permit overlapping speaker-specific speech segments, including any number of simultaneous speakers.
+- **FR-018:** The data model MUST allow a segment to have zero, one, or multiple speaker associations when needed. The ordinary representation for distinct simultaneous utterances MUST be separate speaker-specific segments, each with its own optional transcript text; a multi-speaker association may be used for a genuinely shared or unresolved vocal event, but MUST NOT force distinct words from different speakers into one transcript field.
 - **FR-019:** The system MUST distinguish speech, uncertain speech, and non-speech vocalization where useful, without requiring every audio interval to be annotated.
 
 ### Speaker identities and references
@@ -135,6 +135,8 @@ Exports annotation JSONL/manifest and a portable project package, then imports c
 - Speaker IDs are stable and never derived from mutable labels.
 - A segment has a start and end time with start < end.
 - Segment-to-speaker assignment is many-to-many, not a single speaker column.
+- Ordinary overlapping speech is represented by separate utterance segments per speaker; each can carry its own transcript.
+- Multi-speaker segment association is available for shared/ambiguous vocal events without merging distinct speaker transcripts.
 - Segment-to-event association is not required; events are separate time-bounded annotations.
 - Speech text is optional and may be empty, uncertain, or unintelligible.
 - Multiple segments/events may overlap arbitrarily.
@@ -148,10 +150,10 @@ Exports annotation JSONL/manifest and a portable project package, then imports c
 Given a local recording is open, when the annotator creates a speech segment and types text, then the text is saved with the segment timing even though no ASR model is installed.
 
 ### AS-002 — Two-speaker overlap
-Given two speakers exist, when the annotator creates speech segments for both covering overlapping times, then both segments remain independently visible, editable, and exportable.
+Given two speakers exist, when the annotator creates independent speech segments for both covering overlapping times, then both segments and their separate text remain independently visible, editable, and exportable.
 
-### AS-003 — Three speakers in a selected range
-Given a selected range contains three voices, when the annotator assigns three speaker identities and annotates their intervals, then all three may overlap without a speaker-count restriction.
+### AS-003 — Three-speaker overlap
+Given a selected range contains three voices, when the annotator creates separate speaker-specific utterance segments for each voice, then all three may overlap without a speaker-count restriction.
 
 ### AS-004 — Free annotation order
 Given a recording is open, when the annotator creates a range before choosing a speaker, or chooses a speaker before drawing a range, then both workflows produce equivalent valid data.
@@ -191,7 +193,6 @@ The plan must evaluate and document:
 - Whether SQLite is accessed directly or through a repository/data-access layer.
 - Project package layout and safe backup implementation.
 - Audio formats/codecs supported in V1 and whether conversion is needed.
-- Segment representation for a multi-speaker utterance versus separate overlapping speaker segments.
 - Whether diarization conventions (e.g. RTTM) are required alongside the app's richer native format.
 - Initial event taxonomy extensibility.
 - Whether speaker voice references are excerpts from existing recordings, imported files, or both.
