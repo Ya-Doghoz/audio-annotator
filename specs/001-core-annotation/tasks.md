@@ -19,10 +19,10 @@ Tasks may be refined as implementation reveals details. Maintain requirement tra
 ## Phase 1 — Foundation
 - [x] T010 Initialize Node.js project and reproducible scripts.
 - [x] T011 Add reproducible syntax checks, unit tests, and CI workflow.
-- [x] T012 Add domain types and validation for project, recording, speaker, segment, text, and event.
+- [x] T012 Add domain validation for time ranges, speaker links, transcript text, and review status.
 - [x] T013 Add SQLite connection layer and versioned migrations.
 - [x] T014 Add loopback-only server bootstrap and safe project-root path handling.
-- [x] T015 Add synthetic fixtures and baseline architecture/ADR documentation.
+- [x] T015 Add synthetic database fixtures and baseline architecture decision documentation.
 
 ## Phase 2 — Manual annotation vertical slice
 - [x] T016 Import one supported local audio recording and persist metadata/hash.
