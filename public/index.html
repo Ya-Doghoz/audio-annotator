@@ -37,7 +37,7 @@
         <audio id="audio" controls preload="metadata"></audio>
         <div class="wave-heading"><span>Waveform / range selection</span><span class="muted">Drag across the waveform to select a time range</span></div>
         <canvas id="waveform" height="144" aria-label="Audio waveform. Drag to select a time range."></canvas>
-        <div class="selection-row"><span id="selectionLabel">No range selected</span><button id="createSegment" disabled>Create speech segment</button></div>
+        <div class="selection-row"><span id="selectionLabel">No range selected</span><label class="new-speaker-label">Assign to <select id="speakerForNew"><option value="">Unassigned</option></select></label><button id="createSegment" disabled>Create speech segment</button></div>
       </div>
       <section class="segments-section">
         <div class="section-heading"><div><p class="eyebrow">ANNOTATION TRACKS</p><h2>Speech segments</h2></div><span class="muted" id="segmentCount">0 segments</span></div>
