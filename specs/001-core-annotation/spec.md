@@ -1,8 +1,8 @@
 # Feature Specification: Core Freeform Audio Annotation
 
 **Feature ID:** AA-001  
-**Status:** Draft for maintainer review  
-**Version:** 0.1.1  
+**Status:** Active — implementation in progress  
+**Version:** 0.2.0  
 **Created:** 2026-11-29
 
 ## 1. Problem
