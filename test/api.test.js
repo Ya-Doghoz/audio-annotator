@@ -4,6 +4,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import net from 'node:net';
+import http from 'node:http';
 import { spawn } from 'node:child_process';
 import { once } from 'node:events';
 
@@ -35,8 +36,11 @@ test('local API imports audio and preserves overlapping, editable speaker annota
     await new Promise(resolve=>setTimeout(resolve,100));
   }
   assert.equal(ready,true,'server should start on loopback');
-  const rejectedHost=await fetch(base+'/api/health',{headers:{Host:'attacker.example'}});
-  assert.equal(rejectedHost.status,403);
+  const rejectedHost=await new Promise((resolve,reject)=>{
+    const request=http.request({hostname:'127.0.0.1',port,path:'/api/health',headers:{Host:'attacker.example'}},response=>{response.resume();resolve(response.statusCode);});
+    request.on('error',reject);request.end();
+  });
+  assert.equal(rejectedHost,403);
   const rejectedOrigin=await fetch(base+'/api/health',{headers:{Origin:'https://attacker.example'}});
   assert.equal(rejectedOrigin.status,403);
 
