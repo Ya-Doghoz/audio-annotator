@@ -48,7 +48,7 @@ app.post('/api/recordings', upload.single('audio'), async (req, res, next) => {
   if (!req.file) return fail(res, 400, 'Choose an audio file');
   try {
     const hash = crypto.createHash('sha256');
-    await pipeline(createReadStream(req.file.path), hash);
+    for await (const chunk of createReadStream(req.file.path)) hash.update(chunk);
     const id = crypto.randomUUID();
     db.prepare(`
       INSERT INTO recordings (id, original_name, stored_name, mime_type, size_bytes, sha256)
