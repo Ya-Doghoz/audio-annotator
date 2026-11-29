@@ -1,7 +1,7 @@
 # Audio Annotator Constitution
 
 Version: 1.0.0  
-Status: Ratified for initial specification work  
+Status: Draft — pending maintainer ratification  
 Last updated: 2026-11-29
 
 ## 1. Product principles
