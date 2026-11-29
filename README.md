@@ -1,7 +1,51 @@
 # Audio Annotator
 
-A local-first, spec-driven audio annotation workbench for multi-speaker, overlapping speech, transcript text, speaker identity references, and non-speech audio events.
+A local-first audio annotation workbench for manual transcription, speaker attribution, overlapping speech, and audio-event labeling.
 
-The project is being bootstrapped with an explicit specification and AI-assisted SDLC governance before product implementation.
+## Current implementation
 
-See `docs/` and `.specify/` for the project constitution, specification workflow, and initial product specification.
+The first runtime foundation is now in place:
+- Local Node.js server bound to `127.0.0.1`.
+- SQLite metadata store; audio assets remain as local files outside the database.
+- Audio import with file-size/type-extension checks and SHA-256 integrity hash.
+- Recording playback and a browser-generated waveform for files the browser can decode within the memory guard.
+- Freeform speech intervals with millisecond timing, editable transcript/status, and zero or more speaker links.
+- Overlap is preserved: segments are independent records and may cover the same time range.
+- Speaker identities use stable UUIDs; display labels can be changed independently.
+- No ASR model, cloud upload, telemetry, or remote processing.
+
+This is an early development slice, not a release-ready application. Audio-event lanes, robust long-file waveform generation, autosave/audit/undo, import/export, and project packaging are not implemented yet.
+
+## Requirements
+
+- Node.js 22 or newer
+- npm
+
+## Run locally
+
+```bash
+npm install
+npm start
+```
+
+Open http://127.0.0.1:4173.
+
+The default data directory is `./data` in the repository. Set `ANNOTATOR_DATA_DIR` to use another local folder. The server listens only on loopback; do not expose it to a network.
+
+## Development
+
+```bash
+npm run check
+npm test
+npm run dev
+```
+
+Imported recordings are stored under the data directory and are not committed to Git. Back up the data directory before experimenting with important recordings.
+
+## Product and engineering documents
+
+- [Project constitution](.specify/memory/constitution.md)
+- [AI-assisted SDLC](docs/AI_SDLC.md)
+- [Core annotation specification](specs/001-core-annotation/spec.md)
+- [Architecture and implementation plan](specs/001-core-annotation/plan.md)
+- [Traceable task list](specs/001-core-annotation/tasks.md)
