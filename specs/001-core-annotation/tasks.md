@@ -17,21 +17,21 @@ Tasks may be refined as implementation reveals details. Maintain requirement tra
 - [ ] T008 Threat-model local server, imported projects, archives, and audio paths. (NFR-001–NFR-004)
 
 ## Phase 1 — Foundation
-- [ ] T010 Initialize Node.js project and reproducible scripts.
-- [ ] T011 Add lint, format, unit, integration, and CI workflows.
-- [ ] T012 Add domain types and validation for project, recording, speaker, segment, text, and event.
-- [ ] T013 Add SQLite connection layer and versioned migrations.
-- [ ] T014 Add loopback-only server bootstrap and safe project-root path handling.
-- [ ] T015 Add synthetic fixtures and baseline architecture/ADR documentation.
+- [x] T010 Initialize Node.js project and reproducible scripts.
+- [x] T011 Add reproducible syntax checks, unit tests, and CI workflow.
+- [x] T012 Add domain types and validation for project, recording, speaker, segment, text, and event.
+- [x] T013 Add SQLite connection layer and versioned migrations.
+- [x] T014 Add loopback-only server bootstrap and safe project-root path handling.
+- [x] T015 Add synthetic fixtures and baseline architecture/ADR documentation.
 
 ## Phase 2 — Manual annotation vertical slice
-- [ ] T016 Import one supported local audio recording and persist metadata/hash.
-- [ ] T017 Play, pause, seek, and show current playback time.
+- [x] T016 Import one supported local audio recording and persist metadata/hash.
+- [x] T017 Play, pause, seek, and show current playback time.
 - [ ] T018 Display shared waveform and time ruler with zoom/navigation.
-- [ ] T019 Create/edit/delete speech intervals with millisecond precision.
-- [ ] T020 Add/remove multiple speaker links on overlapping intervals.
+- [x] T019 Create/edit/delete speech intervals with millisecond precision.
+- [x] T020 Add/remove multiple speaker links on overlapping intervals.
 - [ ] T021 Support unassigned and unknown speaker attribution.
-- [ ] T022 Add manual text to a segment and persist text status.
+- [x] T022 Add manual text to a segment and persist text status.
 - [ ] T023 Add audio event lanes and overlapping time-bounded events.
 
 ## Phase 3 — Integrity and productivity
