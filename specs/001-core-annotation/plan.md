@@ -149,13 +149,9 @@ Each slice must have its own task list, tests, and acceptance evidence. Do not s
 - Voice references and embeddings are sensitive biometric-adjacent data and need explicit local handling.
 - A too-large first release risks delaying a usable manual annotation workflow.
 
-## 8. Plan exit criteria
+## 8. Ongoing implementation decisions
 
-Before implementation beyond the foundation slice:
-- All open decisions affecting schema are resolved or explicitly represented as extensible design choices.
-- The chosen waveform/audio dependencies have license and performance evidence.
-- Schema diagram and JSON interchange examples are reviewed.
-- Slice 0 tasks and acceptance tests are agreed.
+The initial foundation can proceed with reversible defaults. Before each later slice, resolve only the technical details needed for that slice and record them here or in a focused ADR. Remaining waveform performance, event taxonomy, and interchange-format decisions are not blockers for the current manual-annotation foundation.
 
 
 ## 9. Foundation implementation decisions
