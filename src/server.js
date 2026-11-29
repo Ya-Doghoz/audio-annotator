@@ -13,9 +13,22 @@ const DATA_DIR = path.resolve(process.env.ANNOTATOR_DATA_DIR || path.join(ROOT, 
 const AUDIO_DIR = path.join(DATA_DIR, 'audio');
 fs.mkdirSync(AUDIO_DIR, { recursive: true });
 const db = openDatabase(DATA_DIR);
+const port = Number(process.env.PORT || 4173);
 const app = express();
 app.disable('x-powered-by');
 app.use(express.json({ limit: '1mb' }));
+const allowedHosts = new Set([`127.0.0.1:${port}`, `localhost:${port}`]);
+app.use((req, res, next) => {
+  if (!allowedHosts.has(String(req.headers.host || '').toLowerCase())) return fail(res, 403, 'Untrusted Host header');
+  const origin = req.headers.origin;
+  if (origin) {
+    try {
+      const parsed = new URL(origin);
+      if (!['127.0.0.1', 'localhost'].includes(parsed.hostname) || parsed.port !== String(port)) return fail(res, 403, 'Untrusted Origin');
+    } catch { return fail(res, 403, 'Invalid Origin'); }
+  }
+  next();
+});
 
 const allowedExtensions = new Set(['.wav','.mp3','.m4a','.aac','.ogg','.oga','.flac','.webm','.opus']);
 const storage = multer.diskStorage({
@@ -152,7 +165,6 @@ app.use((error, _req, res, _next) => {
   res.status(400).json({ error: message });
 });
 
-const port = Number(process.env.PORT || 4173);
 const host = '127.0.0.1';
 app.listen(port, host, () => {
   console.log(`Audio Annotator running at http://${host}:${port}`);
