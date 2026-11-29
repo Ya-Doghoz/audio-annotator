@@ -1,34 +1,51 @@
 # Audio Annotator
 
-A local-first, spec-driven audio annotation workbench for multi-speaker, overlapping speech, transcript text, speaker identity references, and non-speech audio events.
+A local-first audio annotation workbench for manual transcription, speaker attribution, overlapping speech, and audio-event labeling.
 
-## Project status
+## Current implementation
 
-**Current stage:** Specification and architecture discovery. Product implementation has not started.
+The first runtime foundation is now in place:
+- Local Node.js server bound to `127.0.0.1`.
+- SQLite metadata store; audio assets remain as local files outside the database.
+- Audio import with file-size/type-extension checks and SHA-256 integrity hash.
+- Recording playback and a browser-generated waveform for files the browser can decode within the memory guard.
+- Freeform speech intervals with millisecond timing, editable transcript/status, and zero or more speaker links.
+- Overlap is preserved: segments are independent records and may cover the same time range.
+- Speaker identities use stable UUIDs; display labels can be changed independently.
+- No ASR model, cloud upload, telemetry, or remote processing.
 
-The initial feature specification covers:
-- Freeform annotation order: time-first, speaker-first, unassigned-first, and text-first.
-- Any number of overlapping speakers.
-- Stable speaker identities, unknown/unassigned attribution, and optional voice-reference clips.
-- Manual transcript text from the first usable release; no trained ASR model is required.
-- Independent non-speech/noise event lanes that can overlap speech.
-- Local-first storage, SQLite metadata, and portable versioned exchange formats.
+This is an early development slice, not a release-ready application. Audio-event lanes, robust long-file waveform generation, autosave/audit/undo, import/export, and project packaging are not implemented yet.
 
-## Start here
+## Requirements
 
-1. [Project constitution](.specify/memory/constitution.md)
-2. [AI-assisted SDLC](docs/AI_SDLC.md)
-3. [Core annotation specification](specs/001-core-annotation/spec.md)
-4. [Architecture and implementation plan](specs/001-core-annotation/plan.md)
-5. [Traceable task list](specs/001-core-annotation/tasks.md)
-6. [Feature specification template](.specify/templates/feature-spec-template.md)
+- Node.js 22 or newer
+- npm
 
-## Development policy
+## Run locally
 
-- Specification and plan review precede product implementation.
-- AI agents work on dedicated branches and submit reviewable PRs.
-- No agent merges to `main`.
-- No audio, transcripts, voice references, embeddings, secrets, or credentials are committed.
-- No audio upload, telemetry, or cloud dependency is permitted in V1.
+```bash
+npm install
+npm start
+```
 
-See [AI agent contracts](.github/agents/) and the [pull request template](.github/pull_request_template.md).
+Open http://127.0.0.1:4173.
+
+The default data directory is `./data` in the repository. Set `ANNOTATOR_DATA_DIR` to use another local folder. The server listens only on loopback; do not expose it to a network.
+
+## Development
+
+```bash
+npm run check
+npm test
+npm run dev
+```
+
+Imported recordings are stored under the data directory and are not committed to Git. Back up the data directory before experimenting with important recordings.
+
+## Product and engineering documents
+
+- [Project constitution](.specify/memory/constitution.md)
+- [AI-assisted SDLC](docs/AI_SDLC.md)
+- [Core annotation specification](specs/001-core-annotation/spec.md)
+- [Architecture and implementation plan](specs/001-core-annotation/plan.md)
+- [Traceable task list](specs/001-core-annotation/tasks.md)
