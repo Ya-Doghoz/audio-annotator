@@ -1,4 +1,4 @@
-import { getVisibleWindow, zoomAroundCenter, timeAtPosition, MIN_WAVEFORM_ZOOM, MAX_WAVEFORM_ZOOM } from '/waveform.js';
+import { getVisibleWindow, zoomAroundCenter, timeAtPosition, normalizePeaks, MIN_WAVEFORM_ZOOM, MAX_WAVEFORM_ZOOM } from '/waveform.js';
 
 const $ = (selector, root = document) => root.querySelector(selector);
 const state = { project:null, recordings:[], speakers:[], segments:[], recordingId:null, duration:0, peaks:[], selection:null, drag:null, zoom:1, viewStart:0 };
@@ -234,7 +234,7 @@ audio.addEventListener('loadedmetadata',async()=>{
     const AudioCtx=window.AudioContext||window.webkitAudioContext;if(!AudioCtx)throw new Error('Web Audio is unavailable');
     const ac=new AudioCtx();const decoded=await ac.decodeAudioData(buffer);
     const channel=decoded.getChannelData(0), count=Math.min(3000,Math.floor(channel.length/256));
-    state.peaks=Array.from({length:count},(_,i)=>{let peak=0;const from=i*256,to=Math.min(channel.length,from+256);for(let j=from;j<to;j++)peak=Math.max(peak,Math.abs(channel[j]));return peak;});
+    const rawPeaks=Array.from({length:count},(_,i)=>{let peak=0;const from=i*256,to=Math.min(channel.length,from+256);for(let j=from;j<to;j++)peak=Math.max(peak,Math.abs(channel[j]));return peak;});\n    state.peaks=normalizePeaks(rawPeaks);
     await ac.close();drawWaveform();notify('Audio ready — local only');
   }catch(error){state.peaks=[];drawWaveform();notify(error.message,true);}
 });
