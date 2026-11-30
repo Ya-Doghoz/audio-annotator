@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { getVisibleWindow, zoomAroundCenter, timeAtPosition, MAX_WAVEFORM_ZOOM } from '../src/waveform.js';
+import { getVisibleWindow, zoomAroundCenter, timeAtPosition, MAX_WAVEFORM_ZOOM } from '../public/waveform.js';
 
 test('full waveform view spans the complete recording',()=>{
   assert.deepEqual(getVisibleWindow(120,1,0),{start:0,end:120,span:120});
