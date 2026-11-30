@@ -1,7 +1,7 @@
-import { getVisibleWindow, zoomAroundCenter, timeAtPosition, normalizePeaks, MIN_WAVEFORM_ZOOM, MAX_WAVEFORM_ZOOM } from '/waveform.js';
+import { getVisibleWindow, zoomAroundCenter, timeAtPosition, normalizePeaks, buildSpeakerTrackLayout, SPEAKER_COLORS, MIN_WAVEFORM_ZOOM, MAX_WAVEFORM_ZOOM } from '/waveform.js';
 
 const $ = (selector, root = document) => root.querySelector(selector);
-const state = { project:null, recordings:[], speakers:[], segments:[], recordingId:null, duration:0, peaks:[], selection:null, drag:null, zoom:1, viewStart:0 };
+const state = { project:null, recordings:[], speakers:[], segments:[], recordingId:null, duration:0, peaks:[], selection:null, drag:null, zoom:1, viewStart:0, trackLayout:null, timelineHeight:0, activeSegmentId:null };
 const saveTimers = new Map();
 const savingSegments = new Set();
 const queuedSegmentSaves = new Map();
@@ -100,14 +100,16 @@ function renderRecordings() {
 }
 function renderSpeakers() {
   const root = $('#speakers'); root.replaceChildren();
-  state.speakers.forEach(speaker => {
+  state.speakers.forEach((speaker,index) => {
     const row = document.createElement('div'); row.className='speaker-item';
+    const color = SPEAKER_COLORS[index % SPEAKER_COLORS.length];
+    const marker = document.createElement('span'); marker.className='speaker-color-dot'; marker.style.background=color;
     const input = document.createElement('input'); input.value=speaker.label; input.setAttribute('aria-label','Speaker label');
     input.addEventListener('change', async () => {
       try { await api(`/api/speakers/${speaker.id}`, {method:'PATCH',headers:{'Content-Type':'application/json'},body:JSON.stringify({label:input.value})}); await refresh(); notify('Saved locally'); }
       catch(e){ notify(e.message,true); }
     });
-    row.append(input); root.append(row);
+    row.append(marker,input); root.append(row);
   });
 }
 function renderNewSpeakerSelect() {
@@ -120,15 +122,31 @@ function renderSegments() {
   const root=$('#segments'); root.replaceChildren();
   const items=state.segments.filter(s=>s.recordingId===state.recordingId);
   $('#segmentCount').textContent=`${items.length} segments`;
-  if(!items.length){const empty=document.createElement('div');empty.className='empty-state';empty.textContent='No speech segments yet. Select a range on the waveform to create one.';root.append(empty);drawWaveform();return;}
+  if(!items.length){
+    const empty=document.createElement('div');empty.className='empty-state';
+    empty.textContent='No speech segments yet. Drag across the waveform to create the first segment.';
+    root.append(empty);resizeCanvas();return;
+  }
   for(const item of items){
     const card=$('#segmentTemplate').content.firstElementChild.cloneNode(true);
+    if(item.id===state.activeSegmentId)card.classList.add('active');
     $('.start',card).value=item.start; $('.end',card).value=item.end;
     $('.transcript',card).value=item.text; $('.text-status',card).value=item.textStatus;
+    const firstSpeakerIndex=state.speakers.findIndex(s=>item.speakerIds.includes(s.id));
+    const color=firstSpeakerIndex>=0?SPEAKER_COLORS[firstSpeakerIndex%SPEAKER_COLORS.length]:'#64748b';
+    $('.segment-color-dot',card).style.background=color;
+    $('.segment-speaker-label',card).textContent=item.speakerIds.length
+      ? item.speakerIds.map(id=>state.speakers.find(s=>s.id===id)?.label||'Unknown').join(' + ')
+      : 'Unassigned';
     const speakerBox=$('.segment-speakers',card);
-    const none=document.createElement('label'); const noneInput=document.createElement('input');noneInput.type='checkbox';noneInput.checked=item.speakerIds.length===0;noneInput.dataset.none='1';none.append(noneInput,document.createTextNode('Unassigned'));speakerBox.append(none);
-    state.speakers.forEach(speaker=>{
-      const label=document.createElement('label'),input=document.createElement('input');input.type='checkbox';input.value=speaker.id;input.checked=item.speakerIds.includes(speaker.id);label.append(input,document.createTextNode(speaker.label));speakerBox.append(label);
+    const none=document.createElement('label'); none.className='speaker-choice';
+    const noneInput=document.createElement('input');noneInput.type='checkbox';noneInput.checked=item.speakerIds.length===0;noneInput.dataset.none='1';
+    none.append(noneInput,document.createTextNode('Unassigned'));speakerBox.append(none);
+    state.speakers.forEach((speaker,index)=>{
+      const label=document.createElement('label');label.className='speaker-choice';
+      const input=document.createElement('input');input.type='checkbox';input.value=speaker.id;input.checked=item.speakerIds.includes(speaker.id);
+      const marker=document.createElement('span');marker.className='speaker-color-dot';marker.style.background=SPEAKER_COLORS[index%SPEAKER_COLORS.length];
+      label.append(input,marker,document.createTextNode(speaker.label));speakerBox.append(label);
     });
     const noneBox=$('[data-none]',card);
     noneBox.addEventListener('change',()=>{
@@ -144,86 +162,178 @@ function renderSegments() {
     });
     $('.text-status',card).addEventListener('change',()=>scheduleSegmentSave(item,card));
     $('.save-segment',card).onclick=()=>scheduleSegmentSave(item,card,true);
+    $('.jump-segment',card).onclick=()=>{
+      state.activeSegmentId=item.id;
+      audio.currentTime=item.start;
+      renderSegments();
+      audio.play().catch(()=>{});
+    };
     $('.delete-segment',card).onclick=async()=>{
       if(!confirm('Delete this segment?'))return;
       const timer=saveTimers.get(item.id);if(timer)clearTimeout(timer);saveTimers.delete(item.id);
       queuedSegmentSaves.delete(item.id);
-      try{await api(`/api/segments/${item.id}`,{method:'DELETE'});await refresh();notify('Segment deleted');}
+      try{await api(`/api/segments/${item.id}`,{method:'DELETE'});if(state.activeSegmentId===item.id)state.activeSegmentId=null;await refresh();notify('Segment deleted');}
       catch(e){notify(e.message,true);}
     };
     root.append(card);
   }
-  drawWaveform();
+  resizeCanvas();
 }
 async function selectRecording(id) {
   state.recordingId=id; const item=state.recordings.find(x=>x.id===id);
   audio.src=`/media/${id}`; $('#recordingTitle').textContent=item.originalName;
-  state.peaks=[];state.duration=0;state.selection=null;state.zoom=1;state.viewStart=0;syncWaveformControls();$('#createSegment').disabled=true;
+  state.peaks=[];state.duration=0;state.selection=null;state.zoom=1;state.viewStart=0;state.activeSegmentId=null;resizeCanvas();$('#createSegment').disabled=true;
   renderRecordings();renderSegments();notify('Loading audio…');
 }
+const RULER_HEIGHT=28;
+const WAVEFORM_HEIGHT=126;
+const TRACK_GAP=6;
+const WAVEFORM_TOP=RULER_HEIGHT;
+const WAVEFORM_BOTTOM=RULER_HEIGHT+WAVEFORM_HEIGHT;
+function formatAxisTime(seconds) {
+  const value=Math.max(0,Math.floor(seconds));
+  const hours=Math.floor(value/3600),minutes=Math.floor(value%3600/60),secs=value%60;
+  return hours>0?`${String(hours).padStart(2,'0')}:${String(minutes).padStart(2,'0')}:${String(secs).padStart(2,'0')}`:`${String(minutes).padStart(2,'0')}:${String(secs).padStart(2,'0')}`;
+}
+function getAxisStep(span) {
+  const target=span/7;
+  const steps=[.1,.2,.5,1,2,5,10,15,30,60,120,300,600,900,1800,3600];
+  return steps.find(step=>step>=target)||7200;
+}
 function resizeCanvas() {
-  const rect=canvas.getBoundingClientRect(), ratio=window.devicePixelRatio||1;
-  canvas.width=Math.max(1,Math.floor(rect.width*ratio));canvas.height=Math.floor(144*ratio);
-  ctx.setTransform(ratio,0,0,ratio,0,0);drawWaveform();
+  const layout=buildSpeakerTrackLayout(state.segments,state.speakers,state.recordingId);
+  state.trackLayout=layout.tracks;
+  state.timelineHeight=RULER_HEIGHT+WAVEFORM_HEIGHT+8+layout.totalHeight;
+  const labels=$('#timelineTrackLabels');
+  if(labels){
+    labels.replaceChildren();
+    layout.tracks.forEach(track=>{
+      const row=document.createElement('div');row.className='timeline-track-label';row.style.height=`${track.height}px`;
+      const marker=document.createElement('span');marker.className='speaker-color-dot';marker.style.background=track.color;
+      const name=document.createElement('span');name.className='timeline-track-name';name.textContent=track.label;
+      const count=document.createElement('small');count.textContent=String(track.items.length);
+      row.append(marker,name,count);labels.append(row);
+    });
+  }
+  const audioLabel=$('#timelineAudioLabel');
+  if(audioLabel)audioLabel.style.height=`${WAVEFORM_HEIGHT+8}px`;
+  const rulerSpacer=$('#timelineRulerSpacer');
+  if(rulerSpacer)rulerSpacer.style.height=`${RULER_HEIGHT}px`;
+  const rect=canvas.getBoundingClientRect(),ratio=window.devicePixelRatio||1;
+  canvas.style.height=`${state.timelineHeight}px`;
+  canvas.width=Math.max(1,Math.floor(rect.width*ratio));
+  canvas.height=Math.max(1,Math.floor(state.timelineHeight*ratio));
+  ctx.setTransform(ratio,0,0,ratio,0,0);
+  syncWaveformControls();drawWaveform();
 }
 function syncWaveformControls() {
-  const window = getVisibleWindow(state.duration, state.zoom, state.viewStart);
-  const maxStart = Math.max(0, state.duration - window.span);
-  const pan = $('#wavePan');
-  if (pan) {
-    pan.disabled = !state.duration || state.zoom <= MIN_WAVEFORM_ZOOM;
-    pan.value = maxStart ? String(Math.round(window.start / maxStart * 1000)) : '0';
-  }
-  const zoomOut = $('#zoomOut'), zoomIn = $('#zoomIn'), fit = $('#zoomFit');
-  if (zoomOut) zoomOut.disabled = !state.duration || state.zoom <= MIN_WAVEFORM_ZOOM;
-  if (zoomIn) zoomIn.disabled = !state.duration || state.zoom >= MAX_WAVEFORM_ZOOM;
-  if (fit) fit.disabled = !state.duration || state.zoom === MIN_WAVEFORM_ZOOM;
-  const label = $('#zoomLabel');
-  if (label) label.textContent = `${state.zoom.toFixed(state.zoom < 10 ? 1 : 0)}×`;
+  const view=getVisibleWindow(state.duration,state.zoom,state.viewStart);
+  const maxStart=Math.max(0,state.duration-view.span);
+  const pan=$('#wavePan');
+  if(pan){pan.disabled=!state.duration||state.zoom<=MIN_WAVEFORM_ZOOM;pan.value=maxStart?String(Math.round(view.start/maxStart*1000)):'0';}
+  const zoomOut=$('#zoomOut'),zoomIn=$('#zoomIn'),fit=$('#zoomFit');
+  if(zoomOut)zoomOut.disabled=!state.duration||state.zoom<=MIN_WAVEFORM_ZOOM;
+  if(zoomIn)zoomIn.disabled=!state.duration||state.zoom>=MAX_WAVEFORM_ZOOM;
+  if(fit)fit.disabled=!state.duration||state.zoom===MIN_WAVEFORM_ZOOM;
+  const label=$('#zoomLabel');if(label)label.textContent=`${state.zoom.toFixed(state.zoom<10?1:0)}×`;
 }
 function setWaveformZoom(nextZoom) {
-  const next = zoomAroundCenter(state.duration, state.zoom, state.viewStart, nextZoom);
-  state.zoom = next.zoom;
-  state.viewStart = next.viewStart;
-  syncWaveformControls();
-  drawWaveform();
+  const next=zoomAroundCenter(state.duration,state.zoom,state.viewStart,nextZoom);
+  state.zoom=next.zoom;state.viewStart=next.viewStart;syncWaveformControls();drawWaveform();
+}
+function fillRoundedRect(context,x,y,width,height,radius) {
+  const r=Math.min(radius,height/2,Math.max(0,width/2));
+  if(typeof context.roundRect==='function'){context.beginPath();context.roundRect(x,y,width,height,r);context.fill();}
+  else context.fillRect(x,y,width,height);
 }
 function drawWaveform() {
-  const width=canvas.clientWidth,height=144;ctx.clearRect(0,0,width,height);ctx.fillStyle='#0c1826';ctx.fillRect(0,0,width,height);
+  const width=canvas.clientWidth,height=state.timelineHeight||RULER_HEIGHT+WAVEFORM_HEIGHT+60;
+  if(!width||!height)return;
+  ctx.clearRect(0,0,width,height);
+  ctx.fillStyle='#0a111c';ctx.fillRect(0,0,width,height);
   const view=getVisibleWindow(state.duration,state.zoom,state.viewStart);
   const timeToX=time=>((time-view.start)/Math.max(view.span,.001))*width;
-  ctx.strokeStyle='#26394f';ctx.lineWidth=1;ctx.beginPath();ctx.moveTo(0,height/2);ctx.lineTo(width,height/2);ctx.stroke();
-  if(state.peaks.length){
-    ctx.fillStyle='#70c8b3';
+
+  ctx.fillStyle='#111d2b';ctx.fillRect(0,0,width,RULER_HEIGHT);
+  ctx.fillStyle='#0d1928';ctx.fillRect(0,WAVEFORM_TOP,width,WAVEFORM_HEIGHT);
+  const baseline=WAVEFORM_TOP+WAVEFORM_HEIGHT/2;
+  ctx.strokeStyle='#31445a';ctx.lineWidth=1;ctx.beginPath();ctx.moveTo(0,baseline);ctx.lineTo(width,baseline);ctx.stroke();
+
+  if(state.duration){
+    const step=getAxisStep(view.span);
+    for(let time=Math.ceil(view.start/step)*step;time<=view.end;time+=step){
+      const x=timeToX(time);
+      ctx.strokeStyle='#243548';ctx.beginPath();ctx.moveTo(x,0);ctx.lineTo(x,height);ctx.stroke();
+      ctx.fillStyle='#a5b4c5';ctx.font='10px system-ui';ctx.textAlign='left';
+      ctx.fillText(formatAxisTime(time),Math.min(width-38,Math.max(2,x+3)),18);
+    }
+  }
+  if(state.peaks.length&&state.duration){
+    ctx.fillStyle='#93c5fd';
     for(let x=0;x<width;x++){
       const from=Math.max(0,Math.floor((view.start+x/width*view.span)/state.duration*state.peaks.length));
       const to=Math.min(state.peaks.length,Math.max(from+1,Math.ceil((view.start+(x+1)/width*view.span)/state.duration*state.peaks.length)));
       let peak=0;for(let i=from;i<to;i++)peak=Math.max(peak,state.peaks[i]||0);
-      const h=Math.max(1,peak*58);ctx.fillRect(x,height/2-h,1,h*2);
+      const h=Math.max(1,peak*(WAVEFORM_HEIGHT*.43));
+      ctx.fillRect(x,baseline-h,1,Math.max(2,h*2));
     }
   }else{
     ctx.fillStyle='#91a3b8';ctx.font='12px system-ui';ctx.textAlign='center';
-    ctx.fillText(state.recordingId?'Waveform unavailable — use the audio player and range fields below':'Import an audio file to display its waveform',width/2,height/2+4);
+    ctx.fillText(state.recordingId?'Waveform unavailable — use the audio player and range fields below':'Import an audio file to display its waveform',width/2,baseline+4);
   }
-  if(state.duration){
-    for(const segment of state.segments.filter(s=>s.recordingId===state.recordingId)){
-      const left=Math.max(view.start,segment.start),right=Math.min(view.end,segment.end);
-      if(right<=left)continue;
-      const x=timeToX(left),w=timeToX(right)-x;
-      ctx.fillStyle='rgba(104,160,220,.25)';ctx.fillRect(x,8,w,128);
-    }
-  }
+
   if(state.selection){
     const left=Math.max(view.start,Math.min(state.selection.start,state.selection.end));
     const right=Math.min(view.end,Math.max(state.selection.start,state.selection.end));
-    const x=timeToX(left);
-    const w=Math.max(0,timeToX(right)-x);
-    ctx.fillStyle='rgba(112,200,179,.25)';ctx.fillRect(x,0,w,height);
-    ctx.strokeStyle='#70c8b3';ctx.strokeRect(x+.5,.5,Math.max(0,w-1),height-1);
+    if(right>left){
+      const x=timeToX(left),w=timeToX(right)-x;
+      ctx.fillStyle='rgba(16,185,129,.24)';ctx.fillRect(x,WAVEFORM_TOP,w,WAVEFORM_HEIGHT);
+      ctx.strokeStyle='#34d399';ctx.strokeRect(x+.5,WAVEFORM_TOP+.5,Math.max(0,w-1),WAVEFORM_HEIGHT-1);
+    }
   }
+
+  let y=WAVEFORM_BOTTOM+8;
+  (state.trackLayout||[]).forEach((track,index)=>{
+    ctx.fillStyle=index%2?'#101b29':'#0e1926';ctx.fillRect(0,y,width,track.height);
+    ctx.strokeStyle='#26384b';ctx.beginPath();ctx.moveTo(0,y);ctx.lineTo(width,y);ctx.stroke();
+    track.items.forEach(({segment,lane})=>{
+      const left=Math.max(view.start,segment.start),right=Math.min(view.end,segment.end);
+      if(right<=left)return;
+      const x=timeToX(left),w=Math.max(2,timeToX(right)-x);
+      const barY=y+5+lane*20,barHeight=16;
+      ctx.globalAlpha=segment.id===state.activeSegmentId?1:.88;
+      ctx.fillStyle=track.color;fillRoundedRect(ctx,x,barY,w,barHeight,4);
+      ctx.globalAlpha=1;
+      if(w>48){
+        ctx.save();ctx.beginPath();ctx.rect(x+5,barY,w-10,barHeight);ctx.clip();
+        ctx.fillStyle='#07111d';ctx.font='10px system-ui';ctx.textAlign='left';
+        ctx.fillText(segment.text||'Speech',x+6,barY+11);ctx.restore();
+      }
+    });
+    y+=track.height+TRACK_GAP;
+  });
+
   if(state.duration&&audio.currentTime>=view.start&&audio.currentTime<=view.end){
     const playhead=timeToX(audio.currentTime);
-    ctx.strokeStyle='#f1c979';ctx.lineWidth=1;ctx.beginPath();ctx.moveTo(playhead,0);ctx.lineTo(playhead,height);ctx.stroke();
+    ctx.strokeStyle='#fbbf24';ctx.lineWidth=1.5;ctx.beginPath();ctx.moveTo(playhead,0);ctx.lineTo(playhead,height);ctx.stroke();
+    ctx.fillStyle='#fbbf24';ctx.beginPath();ctx.arc(playhead,baseline,3,0,Math.PI*2);ctx.fill();
+  }
+}
+function handleTimelineTrackClick(event,rect,localY) {
+  const view=getVisibleWindow(state.duration,state.zoom,state.viewStart);
+  const time=timeAtPosition(event.clientX,rect.left,rect.width,view);
+  let y=WAVEFORM_BOTTOM+8;
+  for(const track of state.trackLayout||[]){
+    if(localY>=y&&localY<=y+track.height){
+      for(const entry of track.items){
+        const top=y+5+entry.lane*20,bottom=top+16;
+        if(localY>=top&&localY<=bottom&&time>=entry.segment.start&&time<=entry.segment.end){
+          state.activeSegmentId=entry.segment.id;audio.currentTime=entry.segment.start;renderSegments();return;
+        }
+      }
+      return;
+    }
+    y+=track.height+TRACK_GAP;
   }
 }
 audio.addEventListener('loadedmetadata',async()=>{
@@ -240,15 +350,28 @@ audio.addEventListener('loadedmetadata',async()=>{
 });
 audio.addEventListener('timeupdate',()=>{$('#duration').textContent=fmt(audio.currentTime)+' / '+fmt(state.duration);drawWaveform();});
 canvas.addEventListener('pointerdown',event=>{
-  if(!state.duration)return;const rect=canvas.getBoundingClientRect(),view=getVisibleWindow(state.duration,state.zoom,state.viewStart),time=timeAtPosition(event.clientX,rect.left,rect.width,view);
+  if(!state.duration)return;
+  const rect=canvas.getBoundingClientRect(),localY=event.clientY-rect.top;
+  if(localY<WAVEFORM_TOP||localY>WAVEFORM_BOTTOM){handleTimelineTrackClick(event,rect,localY);return;}
+  const view=getVisibleWindow(state.duration,state.zoom,state.viewStart);
+  const time=timeAtPosition(event.clientX,rect.left,rect.width,view);
   state.drag=time;state.selection={start:time,end:time};canvas.setPointerCapture(event.pointerId);drawWaveform();
 });
 canvas.addEventListener('pointermove',event=>{
-  if(state.drag===null)return;const rect=canvas.getBoundingClientRect(),view=getVisibleWindow(state.duration,state.zoom,state.viewStart),time=timeAtPosition(event.clientX,rect.left,rect.width,view);
+  if(state.drag===null)return;
+  const rect=canvas.getBoundingClientRect(),view=getVisibleWindow(state.duration,state.zoom,state.viewStart);
+  const time=timeAtPosition(event.clientX,rect.left,rect.width,view);
   state.selection={start:Math.min(state.drag,time),end:Math.max(state.drag,time)};drawWaveform();
   $('#selectionLabel').textContent=fmt(state.selection.start)+' — '+fmt(state.selection.end);
 });
-canvas.addEventListener('pointerup',()=>{if(state.drag===null)return;state.drag=null;const valid=state.selection&&state.selection.end-state.selection.start>=.01;$('#createSegment').disabled=!valid;if(!valid)state.selection=null;drawWaveform();});
+canvas.addEventListener('pointerup',()=>{
+  if(state.drag===null)return;state.drag=null;
+  const valid=state.selection&&state.selection.end-state.selection.start>=.01;
+  $('#createSegment').disabled=!valid;if(!valid)state.selection=null;drawWaveform();
+});
+canvas.addEventListener('pointercancel',()=>{
+  state.drag=null;state.selection=null;$('#createSegment').disabled=true;drawWaveform();
+});
 $('#zoomOut').addEventListener('click',()=>setWaveformZoom(state.zoom/1.5));
 $('#zoomIn').addEventListener('click',()=>setWaveformZoom(state.zoom*1.5));
 $('#zoomFit').addEventListener('click',()=>setWaveformZoom(1));
