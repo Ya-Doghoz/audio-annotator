@@ -35,8 +35,17 @@
       </div>
       <div class="player panel">
         <audio id="audio" controls preload="metadata"></audio>
-        <div class="wave-heading"><span>Waveform / range selection</span><span class="muted">Drag across the waveform to select a time range</span></div>
-        <canvas id="waveform" height="144" aria-label="Audio waveform. Drag to select a time range."></canvas>
+        <div class="wave-heading"><span>Waveform / range selection</span><span class="muted">Drag to select • Zoom in for precise boundaries</span></div>
+        <div class="wave-tools" aria-label="Waveform zoom and navigation">
+          <div class="zoom-buttons">
+            <button id="zoomOut" class="small-button" type="button" disabled aria-label="Zoom out">−</button>
+            <span id="zoomLabel" class="zoom-label">1×</span>
+            <button id="zoomIn" class="small-button" type="button" disabled aria-label="Zoom in">＋</button>
+            <button id="zoomFit" class="small-button" type="button" disabled>Fit</button>
+          </div>
+          <label class="pan-control">Navigate <input id="wavePan" type="range" min="0" max="1000" value="0" step="1" disabled aria-label="Move through the zoomed waveform"></label>
+        </div>
+        <canvas id="waveform" height="144" aria-label="Audio waveform. Drag to select a time range. Use zoom controls to inspect detail and Navigate to move through the recording."></canvas>
         <div class="selection-row"><span id="selectionLabel">No range selected</span><label class="new-speaker-label">Assign to <select id="speakerForNew"><option value="">Unassigned</option></select></label><button id="createSegment" disabled>Create speech segment</button></div>
       </div>
       <section class="segments-section">

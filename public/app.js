@@ -1,5 +1,7 @@
+import { getVisibleWindow, zoomAroundCenter, timeAtPosition, MIN_WAVEFORM_ZOOM, MAX_WAVEFORM_ZOOM } from '/waveform.js';
+
 const $ = (selector, root = document) => root.querySelector(selector);
-const state = { project:null, recordings:[], speakers:[], segments:[], recordingId:null, duration:0, peaks:[], selection:null, drag:null };
+const state = { project:null, recordings:[], speakers:[], segments:[], recordingId:null, duration:0, peaks:[], selection:null, drag:null, zoom:1, viewStart:0 };
 const saveTimers = new Map();
 const savingSegments = new Set();
 const queuedSegmentSaves = new Map();
@@ -156,7 +158,7 @@ function renderSegments() {
 async function selectRecording(id) {
   state.recordingId=id; const item=state.recordings.find(x=>x.id===id);
   audio.src=`/media/${id}`; $('#recordingTitle').textContent=item.originalName;
-  state.peaks=[];state.duration=0;state.selection=null;$('#createSegment').disabled=true;
+  state.peaks=[];state.duration=0;state.selection=null;state.zoom=1;state.viewStart=0;syncWaveformControls();$('#createSegment').disabled=true;
   renderRecordings();renderSegments();notify('Loading audio…');
 }
 function resizeCanvas() {
@@ -164,32 +166,68 @@ function resizeCanvas() {
   canvas.width=Math.max(1,Math.floor(rect.width*ratio));canvas.height=Math.floor(144*ratio);
   ctx.setTransform(ratio,0,0,ratio,0,0);drawWaveform();
 }
+function syncWaveformControls() {
+  const window = getVisibleWindow(state.duration, state.zoom, state.viewStart);
+  const maxStart = Math.max(0, state.duration - window.span);
+  const pan = $('#wavePan');
+  if (pan) {
+    pan.disabled = !state.duration || state.zoom <= MIN_WAVEFORM_ZOOM;
+    pan.value = maxStart ? String(Math.round(window.start / maxStart * 1000)) : '0';
+  }
+  const zoomOut = $('#zoomOut'), zoomIn = $('#zoomIn'), fit = $('#zoomFit');
+  if (zoomOut) zoomOut.disabled = !state.duration || state.zoom <= MIN_WAVEFORM_ZOOM;
+  if (zoomIn) zoomIn.disabled = !state.duration || state.zoom >= MAX_WAVEFORM_ZOOM;
+  if (fit) fit.disabled = !state.duration || state.zoom === MIN_WAVEFORM_ZOOM;
+  const label = $('#zoomLabel');
+  if (label) label.textContent = `${state.zoom.toFixed(state.zoom < 10 ? 1 : 0)}×`;
+}
+function setWaveformZoom(nextZoom) {
+  const next = zoomAroundCenter(state.duration, state.zoom, state.viewStart, nextZoom);
+  state.zoom = next.zoom;
+  state.viewStart = next.viewStart;
+  syncWaveformControls();
+  drawWaveform();
+}
 function drawWaveform() {
   const width=canvas.clientWidth,height=144;ctx.clearRect(0,0,width,height);ctx.fillStyle='#0c1826';ctx.fillRect(0,0,width,height);
+  const view=getVisibleWindow(state.duration,state.zoom,state.viewStart);
+  const timeToX=time=>((time-view.start)/Math.max(view.span,.001))*width;
   ctx.strokeStyle='#26394f';ctx.lineWidth=1;ctx.beginPath();ctx.moveTo(0,height/2);ctx.lineTo(width,height/2);ctx.stroke();
   if(state.peaks.length){
-    const step=Math.max(1,Math.floor(state.peaks.length/Math.max(1,width)));
     ctx.fillStyle='#70c8b3';
-    for(let x=0;x<width;x++){const p=state.peaks[x*step]||0;const h=Math.max(1,p*58);ctx.fillRect(x,height/2-h,1,h*2);}
+    for(let x=0;x<width;x++){
+      const from=Math.max(0,Math.floor((view.start+x/width*view.span)/state.duration*state.peaks.length));
+      const to=Math.min(state.peaks.length,Math.max(from+1,Math.ceil((view.start+(x+1)/width*view.span)/state.duration*state.peaks.length)));
+      let peak=0;for(let i=from;i<to;i++)peak=Math.max(peak,state.peaks[i]||0);
+      const h=Math.max(1,peak*58);ctx.fillRect(x,height/2-h,1,h*2);
+    }
   }else{
     ctx.fillStyle='#91a3b8';ctx.font='12px system-ui';ctx.textAlign='center';
     ctx.fillText(state.recordingId?'Waveform unavailable — use the audio player and range fields below':'Import an audio file to display its waveform',width/2,height/2+4);
   }
   if(state.duration){
     for(const segment of state.segments.filter(s=>s.recordingId===state.recordingId)){
-      const x=segment.start/state.duration*width,w=(segment.end-segment.start)/state.duration*width;
+      const left=Math.max(view.start,segment.start),right=Math.min(view.end,segment.end);
+      if(right<=left)continue;
+      const x=timeToX(left),w=timeToX(right)-x;
       ctx.fillStyle='rgba(104,160,220,.25)';ctx.fillRect(x,8,w,128);
     }
   }
   if(state.selection){
-    const x=Math.min(state.selection.start,state.selection.end)/Math.max(state.duration,.001)*width;
-    const w=Math.abs(state.selection.end-state.selection.start)/Math.max(state.duration,.001)*width;
+    const left=Math.max(view.start,Math.min(state.selection.start,state.selection.end));
+    const right=Math.min(view.end,Math.max(state.selection.start,state.selection.end));
+    const x=timeToX(left);
+    const w=Math.max(0,timeToX(right)-x);
     ctx.fillStyle='rgba(112,200,179,.25)';ctx.fillRect(x,0,w,height);
     ctx.strokeStyle='#70c8b3';ctx.strokeRect(x+.5,.5,Math.max(0,w-1),height-1);
   }
+  if(state.duration&&audio.currentTime>=view.start&&audio.currentTime<=view.end){
+    const playhead=timeToX(audio.currentTime);
+    ctx.strokeStyle='#f1c979';ctx.lineWidth=1;ctx.beginPath();ctx.moveTo(playhead,0);ctx.lineTo(playhead,height);ctx.stroke();
+  }
 }
 audio.addEventListener('loadedmetadata',async()=>{
-  state.duration=audio.duration||0;$('#duration').textContent=fmt(state.duration);drawWaveform();
+  state.duration=audio.duration||0;state.zoom=1;state.viewStart=0;$('#duration').textContent=fmt(state.duration);syncWaveformControls();drawWaveform();
   try{
     const response=await fetch(audio.src);const buffer=await response.arrayBuffer();
     if(buffer.byteLength>150*1024*1024)throw new Error('Large file: waveform decoding skipped to protect browser memory');
@@ -200,17 +238,26 @@ audio.addEventListener('loadedmetadata',async()=>{
     await ac.close();drawWaveform();notify('Audio ready — local only');
   }catch(error){state.peaks=[];drawWaveform();notify(error.message,true);}
 });
-audio.addEventListener('timeupdate',()=>{$('#duration').textContent=fmt(audio.currentTime)+' / '+fmt(state.duration);});
+audio.addEventListener('timeupdate',()=>{$('#duration').textContent=fmt(audio.currentTime)+' / '+fmt(state.duration);drawWaveform();});
 canvas.addEventListener('pointerdown',event=>{
-  if(!state.duration)return;const rect=canvas.getBoundingClientRect(),time=Math.max(0,Math.min(state.duration,(event.clientX-rect.left)/rect.width*state.duration));
+  if(!state.duration)return;const rect=canvas.getBoundingClientRect(),view=getVisibleWindow(state.duration,state.zoom,state.viewStart),time=timeAtPosition(event.clientX,rect.left,rect.width,view);
   state.drag=time;state.selection={start:time,end:time};canvas.setPointerCapture(event.pointerId);drawWaveform();
 });
 canvas.addEventListener('pointermove',event=>{
-  if(state.drag===null)return;const rect=canvas.getBoundingClientRect(),time=Math.max(0,Math.min(state.duration,(event.clientX-rect.left)/rect.width*state.duration));
+  if(state.drag===null)return;const rect=canvas.getBoundingClientRect(),view=getVisibleWindow(state.duration,state.zoom,state.viewStart),time=timeAtPosition(event.clientX,rect.left,rect.width,view);
   state.selection={start:Math.min(state.drag,time),end:Math.max(state.drag,time)};drawWaveform();
   $('#selectionLabel').textContent=fmt(state.selection.start)+' — '+fmt(state.selection.end);
 });
 canvas.addEventListener('pointerup',()=>{if(state.drag===null)return;state.drag=null;const valid=state.selection&&state.selection.end-state.selection.start>=.01;$('#createSegment').disabled=!valid;if(!valid)state.selection=null;drawWaveform();});
+$('#zoomOut').addEventListener('click',()=>setWaveformZoom(state.zoom/1.5));
+$('#zoomIn').addEventListener('click',()=>setWaveformZoom(state.zoom*1.5));
+$('#zoomFit').addEventListener('click',()=>setWaveformZoom(1));
+$('#wavePan').addEventListener('input',event=>{
+  const window=getVisibleWindow(state.duration,state.zoom,state.viewStart);
+  const maxStart=Math.max(0,state.duration-window.span);
+  state.viewStart=maxStart*Number(event.target.value)/1000;
+  drawWaveform();
+});
 $('#createSegment').onclick=async()=>{
   if(!state.selection||!state.recordingId)return;
   try{

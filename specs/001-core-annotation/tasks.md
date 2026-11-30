@@ -54,3 +54,7 @@ Tasks may be refined as implementation reveals details. Maintain requirement tra
 A task is done only when linked requirements are satisfied, code/tests are committed on a feature branch, tests are actually run and recorded, docs/contracts are updated, privacy/data integrity are reviewed, and no unapproved scope is introduced.
 
 Execution rule: once a task is sufficiently understood, implement it. A draft label, non-blocking open question, or unchecked prior task is not a reason to stop.
+
+- [x] Add waveform zoom controls (1×–64×), horizontal navigation, and viewport-aware range selection.
+- [x] Preserve segment overlays and playback position while zooming and navigating the waveform.
+- [x] Add unit tests for waveform viewport math and pointer-to-time mapping.
