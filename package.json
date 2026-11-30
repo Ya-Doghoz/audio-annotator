@@ -9,7 +9,7 @@
     "start": "node src/server.js",
     "dev": "node --watch src/server.js",
     "test": "node --test",
-    "check": "node --check src/server.js && node --check src/db.js && node --check src/domain.js && node --check src/waveform.js && node --check public/app.js"
+    "check": "node --check src/server.js && node --check src/db.js && node --check src/domain.js && node --check public/waveform.js && node --check public/app.js"
   },
   "dependencies": {
     "express": "^5.1.0",
