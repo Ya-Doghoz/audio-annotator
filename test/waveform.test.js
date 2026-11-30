@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { getVisibleWindow, zoomAroundCenter, timeAtPosition, normalizePeaks, MAX_WAVEFORM_ZOOM } from '../public/waveform.js';
+import { getVisibleWindow, zoomAroundCenter, timeAtPosition, normalizePeaks, buildSpeakerTrackLayout, MAX_WAVEFORM_ZOOM } from '../public/waveform.js';
 
 test('full waveform view spans the complete recording',()=>{
   assert.deepEqual(getVisibleWindow(120,1,0),{start:0,end:120,span:120});
@@ -40,4 +40,30 @@ test('normalization preserves silence and limits isolated transients',()=>{
   const normalized=normalizePeaks([0.01,0.01,0.01,0.01,1]);
   assert.ok(normalized.every(value=>value>=0 && value<=1));
   assert.ok(normalized[0] < normalized[4]);
+});
+
+
+test('speaker track layout keeps overlapping segments visible in stacked sub-lanes',()=>{
+  const speakers=[{id:'a',label:'Speaker A'},{id:'b',label:'Speaker B'}];
+  const segments=[
+    {id:'one',recordingId:'r',start:1,end:4,speakerIds:['a']},
+    {id:'two',recordingId:'r',start:2,end:5,speakerIds:['a','b']},
+    {id:'three',recordingId:'r',start:4,end:6,speakerIds:['a']},
+    {id:'other',recordingId:'elsewhere',start:0,end:2,speakerIds:['a']}
+  ];
+  const layout=buildSpeakerTrackLayout(segments,speakers,'r');
+  assert.equal(layout.tracks.length,2);
+  assert.deepEqual(layout.tracks[0].items.map(item=>item.lane),[0,1,0]);
+  assert.equal(layout.tracks[1].items[0].segment.id,'two');
+});
+
+test('unassigned segments receive a separate track and empty projects still have a lane',()=>{
+  const empty=buildSpeakerTrackLayout([],[],'r');
+  assert.equal(empty.tracks.length,1);
+  assert.equal(empty.tracks[0].label,'Unassigned');
+  const layout=buildSpeakerTrackLayout([
+    {id:'u',recordingId:'r',start:0,end:1,speakerIds:[]}
+  ],[{id:'a',label:'A'}],'r');
+  assert.equal(layout.tracks.length,2);
+  assert.equal(layout.tracks[1].items[0].segment.id,'u');
 });
