@@ -18,8 +18,9 @@ This is an early development slice, not a release-ready application. Audio-event
 
 ## Requirements
 
-- Node.js 22 or newer
+- Node.js 22.13.0 or newer (Node.js 24 LTS is recommended)
 - npm
+- No native npm add-ons are required; SQLite is provided by Node.js
 
 ## Run locally
 
@@ -31,6 +32,32 @@ npm start
 Open http://127.0.0.1:4173.
 
 The default data directory is `./data` in the repository. Set `ANNOTATOR_DATA_DIR` to use another local folder. The server listens only on loopback; do not expose it to a network.
+
+## Run on Android with Termux
+
+Install Node.js, npm, and Git from the Termux package repository:
+
+```bash
+pkg update
+pkg install nodejs-lts npm git
+```
+
+Clone and start the project:
+
+```bash
+cd ~
+git clone https://github.com/Ya-Doghoz/audio-annotator.git
+cd audio-annotator
+bash scripts/check-termux.sh
+npm install --no-audit --no-fund
+npm run check
+npm test
+npm start
+```
+
+Open `http://127.0.0.1:4173` in the Android browser. Keep the app running in the Termux session. Imported audio and the SQLite database are stored under the repository's `data/` directory in Termux's private app storage, not in shared storage. Back up `data/` before reinstalling Termux or deleting the project. Do not bind the server to `0.0.0.0` or expose it to the network.
+
+The runtime uses Node's built-in `node:sqlite`, so Termux does not need to compile `better-sqlite3` or install a C/C++ toolchain for this project.
 
 ## Development
 
