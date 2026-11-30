@@ -26,3 +26,18 @@ export function timeAtPosition(clientX, left, width, window) {
   const fraction = Math.min(1, Math.max(0, (clientX - left) / width));
   return window.start + fraction * window.span;
 }
+
+
+/**
+ * Scale quiet recordings for useful visual inspection without allowing
+ * isolated transients to determine the display gain.
+ */
+export function normalizePeaks(peaks, target = 0.88) {
+  if (!Array.isArray(peaks) || peaks.length === 0) return [];
+  const finite = peaks.map(value => Number.isFinite(value) ? Math.max(0, value) : 0);
+  const sorted = [...finite].sort((a, b) => a - b);
+  const reference = sorted[Math.min(sorted.length - 1, Math.floor((sorted.length - 1) * 0.95))];
+  if (reference <= 1e-6) return finite.map(() => 0);
+  const gain = target / reference;
+  return finite.map(value => Math.min(1, value * gain));
+}
