@@ -1,4 +1,4 @@
-import { getVisibleWindow, zoomAroundCenter, timeAtPosition, MIN_WAVEFORM_ZOOM, MAX_WAVEFORM_ZOOM } from '/src/waveform.js';
+import { getVisibleWindow, zoomAroundCenter, timeAtPosition, MIN_WAVEFORM_ZOOM, MAX_WAVEFORM_ZOOM } from '/waveform.js';
 
 const $ = (selector, root = document) => root.querySelector(selector);
 const state = { project:null, recordings:[], speakers:[], segments:[], recordingId:null, duration:0, peaks:[], selection:null, drag:null, zoom:1, viewStart:0 };
