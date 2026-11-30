@@ -232,5 +232,11 @@ $('#audioFile').addEventListener('change',async event=>{
   try{const imported=await api('/api/recordings',{method:'POST',body:form});await refresh();await selectRecording(imported.id);notify('Recording imported locally');}
   catch(e){notify(e.message,true);}finally{event.target.value='';}
 });
+window.addEventListener('beforeunload',event=>{
+  if(saveTimers.size||savingSegments.size){
+    event.preventDefault();
+    event.returnValue='';
+  }
+});
 window.addEventListener('resize',resizeCanvas);
 resizeCanvas();refresh().catch(e=>notify(e.message,true));
