@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { openDatabase, readState } from '../src/db.js';
+import { openDatabase, readState, runInTransaction } from '../src/db.js';
 
 test('SQLite model preserves overlapping segments, multiple speakers, and unassigned speech', t => {
   const dir=fs.mkdtempSync(path.join(os.tmpdir(),'audio-annotator-'));
@@ -38,4 +38,15 @@ test('database rejects zero-length and negative-time segments', t => {
   const insert=db.prepare('INSERT INTO segments (id,recording_id,start_time,end_time) VALUES (?,?,?,?)');
   assert.throws(()=>insert.run('bad-1','r',2,2));
   assert.throws(()=>insert.run('bad-2','r',-1,2));
+});
+
+test('explicit SQLite transactions roll back all writes on failure', t => {
+  const dir=fs.mkdtempSync(path.join(os.tmpdir(),'audio-annotator-'));
+  t.after(()=>fs.rmSync(dir,{recursive:true,force:true}));
+  const db=openDatabase(dir);t.after(()=>db.close());
+  assert.throws(()=>runInTransaction(db,()=>{
+    db.prepare('UPDATE project SET name = ? WHERE id = 1').run('temporary name');
+    throw new Error('force rollback');
+  }),/force rollback/);
+  assert.equal(db.prepare('SELECT name FROM project WHERE id = 1').get().name,'My annotation project');
 });

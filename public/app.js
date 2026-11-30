@@ -1,5 +1,9 @@
 const $ = (selector, root = document) => root.querySelector(selector);
 const state = { project:null, recordings:[], speakers:[], segments:[], recordingId:null, duration:0, peaks:[], selection:null, drag:null };
+const saveTimers = new Map();
+const savingSegments = new Set();
+const queuedSegmentSaves = new Map();
+const segmentEditVersions = new Map();
 const audio = $('#audio'), canvas = $('#waveform'), ctx = canvas.getContext('2d');
 
 async function api(url, options = {}) {
@@ -11,6 +15,64 @@ async function api(url, options = {}) {
 function notify(message, error = false) {
   $('#saveState').textContent = message;
   $('#saveState').style.color = error ? '#ff9eaa' : '';
+}
+function scheduleSegmentSave(item, card, immediate = false) {
+  const id = item.id;
+  segmentEditVersions.set(id, (segmentEditVersions.get(id) || 0) + 1);
+  const oldTimer = saveTimers.get(id);
+  if (oldTimer) clearTimeout(oldTimer);
+  notify('Unsaved changes…');
+  if (immediate) {
+    void persistSegment(item, card);
+    return;
+  }
+  const timer = setTimeout(() => {
+    saveTimers.delete(id);
+    void persistSegment(item, card);
+  }, 450);
+  saveTimers.set(id, timer);
+}
+async function persistSegment(item, card) {
+  const id = item.id;
+  if (savingSegments.has(id)) {
+    queuedSegmentSaves.set(id, { item, card });
+    return;
+  }
+  savingSegments.add(id);
+  const version = segmentEditVersions.get(id) || 0;
+  const payload = {
+    start: Number($('.start', card).value),
+    end: Number($('.end', card).value),
+    text: $('.transcript', card).value,
+    textStatus: $('.text-status', card).value,
+    speakerIds: [...$('.segment-speakers', card).querySelectorAll('input:not([data-none]):checked')].map(input => input.value)
+  };
+  try {
+    await api(`/api/segments/${id}`, {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload)
+    });
+    const saved = state.segments.find(segment => segment.id === id);
+    if (saved) Object.assign(saved, payload);
+    if ((segmentEditVersions.get(id) || 0) === version) notify('Autosaved locally');
+    drawWaveform();
+  } catch (error) {
+    notify(`Save failed: ${error.message}`, true);
+  } finally {
+    if ((segmentEditVersions.get(id) || 0) !== version) {
+      queuedSegmentSaves.set(id, { item, card });
+    }
+    savingSegments.delete(id);
+    const queued = queuedSegmentSaves.get(id);
+    if (queued) {
+      queuedSegmentSaves.delete(id);
+      const timer = saveTimers.get(id);
+      if (timer) clearTimeout(timer);
+      saveTimers.delete(id);
+      void persistSegment(queued.item, queued.card);
+    }
+  }
 }
 function fmt(seconds) {
   const ms = Math.round((seconds % 1) * 1000);
@@ -67,19 +129,26 @@ function renderSegments() {
       const label=document.createElement('label'),input=document.createElement('input');input.type='checkbox';input.value=speaker.id;input.checked=item.speakerIds.includes(speaker.id);label.append(input,document.createTextNode(speaker.label));speakerBox.append(label);
     });
     const noneBox=$('[data-none]',card);
-    noneBox.addEventListener('change',()=>{if(noneBox.checked)speakerBox.querySelectorAll('input:not([data-none])').forEach(x=>x.checked=false);});
-    speakerBox.querySelectorAll('input:not([data-none])').forEach(x=>x.addEventListener('change',()=>{if(x.checked)noneBox.checked=false;}));
-    $('.save-segment',card).onclick=async()=>{
-      const speakerIds=[...speakerBox.querySelectorAll('input:not([data-none]):checked')].map(x=>x.value);
-      try{
-        await api(`/api/segments/${item.id}`,{method:'PATCH',headers:{'Content-Type':'application/json'},body:JSON.stringify({
-          start:Number($('.start',card).value),end:Number($('.end',card).value),text:$('.transcript',card).value,
-          textStatus:$('.text-status',card).value,speakerIds
-        })});
-        await refresh();notify('Saved locally');
-      }catch(e){notify(e.message,true);}
+    noneBox.addEventListener('change',()=>{
+      if(noneBox.checked)speakerBox.querySelectorAll('input:not([data-none])').forEach(x=>x.checked=false);
+      scheduleSegmentSave(item,card);
+    });
+    speakerBox.querySelectorAll('input:not([data-none])').forEach(x=>x.addEventListener('change',()=>{
+      if(x.checked)noneBox.checked=false;
+      scheduleSegmentSave(item,card);
+    }));
+    ['.start','.end','.transcript'].forEach(selector=>{
+      $(selector,card).addEventListener('input',()=>scheduleSegmentSave(item,card));
+    });
+    $('.text-status',card).addEventListener('change',()=>scheduleSegmentSave(item,card));
+    $('.save-segment',card).onclick=()=>scheduleSegmentSave(item,card,true);
+    $('.delete-segment',card).onclick=async()=>{
+      if(!confirm('Delete this segment?'))return;
+      const timer=saveTimers.get(item.id);if(timer)clearTimeout(timer);saveTimers.delete(item.id);
+      queuedSegmentSaves.delete(item.id);
+      try{await api(`/api/segments/${item.id}`,{method:'DELETE'});await refresh();notify('Segment deleted');}
+      catch(e){notify(e.message,true);}
     };
-    $('.delete-segment',card).onclick=async()=>{if(!confirm('Delete this segment?'))return;try{await api(`/api/segments/${item.id}`,{method:'DELETE'});await refresh();notify('Segment deleted');}catch(e){notify(e.message,true);}};
     root.append(card);
   }
   drawWaveform();
@@ -162,6 +231,12 @@ $('#audioFile').addEventListener('change',async event=>{
   const form=new FormData();form.append('audio',file);notify('Importing audio…');
   try{const imported=await api('/api/recordings',{method:'POST',body:form});await refresh();await selectRecording(imported.id);notify('Recording imported locally');}
   catch(e){notify(e.message,true);}finally{event.target.value='';}
+});
+window.addEventListener('beforeunload',event=>{
+  if(saveTimers.size||savingSegments.size){
+    event.preventDefault();
+    event.returnValue='';
+  }
 });
 window.addEventListener('resize',resizeCanvas);
 resizeCanvas();refresh().catch(e=>notify(e.message,true));

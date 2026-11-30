@@ -35,7 +35,7 @@ Tasks may be refined as implementation reveals details. Maintain requirement tra
 - [ ] T023 Add audio event lanes and overlapping time-bounded events.
 
 ## Phase 3 — Integrity and productivity
-- [ ] T024 Implement autosave and visible persistence status.
+- [x] T024 Implement debounced autosave and visible persistence status for speech segments.
 - [ ] T025 Implement audit history and undo/redo with consistency tests.
 - [ ] T026 Add bookmarks, timestamped notes, review filters, and shortcuts.
 - [ ] T027 Add voice-reference attachment and provenance metadata.

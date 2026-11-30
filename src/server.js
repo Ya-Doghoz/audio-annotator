@@ -5,7 +5,7 @@ import path from 'node:path';
 import crypto from 'node:crypto';
 import { createReadStream } from 'node:fs';
 import { fileURLToPath } from 'node:url';
-import { openDatabase, readState } from './db.js';
+import { openDatabase, readState, runInTransaction } from './db.js';
 import { isValidTimeRange, normalizeSpeakerIds, normalizeTranscript, isValidTextStatus } from './domain.js';
 
 const ROOT = path.dirname(fileURLToPath(import.meta.url));
@@ -106,19 +106,20 @@ app.post('/api/segments', (req, res) => {
   let normalizedSpeakers;
   try { normalizedSpeakers = normalizeSpeakerIds(speakerIds); } catch { return fail(res, 400, 'Invalid speaker list'); }
   if (!isValidTextStatus(textStatus)) return fail(res, 400, 'Invalid text status');
-  const insert = db.transaction(() => {
-    const id = crypto.randomUUID();
-    db.prepare('INSERT INTO segments (id, recording_id, start_time, end_time, text, text_status) VALUES (?, ?, ?, ?, ?, ?)')
-      .run(id, recordingId, start, end, normalizeTranscript(String(text)), textStatus);
-    const link = db.prepare('INSERT INTO segment_speakers (segment_id, speaker_id) VALUES (?, ?)');
-    for (const speakerId of normalizedSpeakers) {
-      if (!db.prepare('SELECT id FROM speakers WHERE id = ?').get(speakerId)) throw new Error('Unknown speaker');
-      link.run(id, speakerId);
-    }
-    return id;
-  });
-  try { res.status(201).json({ id: insert() }); }
-  catch (error) { fail(res, 400, error.message === 'Unknown speaker' ? error.message : 'Could not create segment'); }
+  try {
+    const id = runInTransaction(db, () => {
+      const id = crypto.randomUUID();
+      db.prepare('INSERT INTO segments (id, recording_id, start_time, end_time, text, text_status) VALUES (?, ?, ?, ?, ?, ?)')
+        .run(id, recordingId, start, end, normalizeTranscript(String(text)), textStatus);
+      const link = db.prepare('INSERT INTO segment_speakers (segment_id, speaker_id) VALUES (?, ?)');
+      for (const speakerId of normalizedSpeakers) {
+        if (!db.prepare('SELECT id FROM speakers WHERE id = ?').get(speakerId)) throw new Error('Unknown speaker');
+        link.run(id, speakerId);
+      }
+      return id;
+    });
+    res.status(201).json({ id });
+  } catch (error) { fail(res, 400, error.message === 'Unknown speaker' ? error.message : 'Could not create segment'); }
 });
 
 app.patch('/api/segments/:id', (req, res) => {
@@ -134,7 +135,7 @@ app.patch('/api/segments/:id', (req, res) => {
   let normalizedSpeakers;
   if (speakerIds !== undefined) { try { normalizedSpeakers = normalizeSpeakerIds(speakerIds); } catch { return fail(res, 400, 'Invalid speaker list'); } }
   try {
-    const update = db.transaction(() => {
+    runInTransaction(db, () => {
       db.prepare('UPDATE segments SET start_time=?, end_time=?, text=?, text_status=?, updated_at=CURRENT_TIMESTAMP WHERE id=?')
         .run(start, end, normalizeTranscript(String(text)), textStatus, req.params.id);
       if (speakerIds !== undefined) {
@@ -146,7 +147,6 @@ app.patch('/api/segments/:id', (req, res) => {
         }
       }
     });
-    update();
     res.json({ ok: true });
   } catch (error) { fail(res, 400, error.message === 'Unknown speaker' ? error.message : 'Could not update segment'); }
 });
