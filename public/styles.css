@@ -9,3 +9,65 @@
 .pan-control input{width:100%;min-width:60px;accent-color:var(--accent)}
 .wave-tools button:disabled{opacity:.35}
 @media(max-width:520px){.wave-tools{align-items:stretch;flex-direction:column;gap:10px}.pan-control{max-width:none}}
+
+
+/* Timeline-first annotation workspace */
+.timeline-panel{padding:18px 18px 14px;overflow:hidden;background:linear-gradient(180deg,#121f30,#0f1a28)}
+.timeline-panel-heading{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:12px}
+.timeline-panel-heading h2{margin:0;font-size:17px;letter-spacing:-.02em}
+.timeline-local-note{display:flex;align-items:center;gap:7px;color:var(--muted);font-size:11px;white-space:nowrap}
+.timeline-local-note .status-dot{width:6px;height:6px}
+.timeline-panel audio{width:100%;height:38px;margin:0 0 15px}
+.timeline-panel .wave-tools{margin-bottom:10px}
+.timeline-legend{display:flex;align-items:center;gap:16px;flex-wrap:wrap;margin:0 0 9px;color:#91a3b8;font-size:10px}
+.timeline-legend span{display:inline-flex;align-items:center;gap:6px}
+.timeline-legend i{display:inline-block;width:10px;height:10px;border-radius:3px}
+.legend-wave{background:#93c5fd}
+.legend-speaker{background:#3b82f6}
+.legend-playhead{width:2px!important;height:12px!important;border-radius:0!important;background:#fbbf24}
+.timeline-scroll{display:grid;grid-template-columns:112px minmax(0,1fr);align-items:stretch;overflow:hidden;border:1px solid #26384b;border-radius:10px;background:#0a111c}
+.timeline-label-column{min-width:0;background:#111d2b;border-right:1px solid #2b3c50;z-index:1}
+.timeline-ruler-spacer{border-bottom:1px solid #26384b}
+.timeline-track-label{display:flex;align-items:center;gap:7px;padding:0 9px;border-bottom:1px solid #26384b;min-width:0}
+.timeline-track-name{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:11px;color:#d4deea;flex:1}
+.timeline-track-label small{font-size:9px;color:#8294a8;font-variant-numeric:tabular-nums}
+.audio-track-label{background:#0d1928}
+.audio-icon{width:18px;height:18px;border-radius:5px;background:#26394f;color:#bfdbfe;display:grid;place-items:center;font-size:15px;flex:none}
+.speaker-color-dot,.segment-color-dot{display:inline-block;width:9px;height:9px;border-radius:50%;flex:none}
+.timeline-canvas-column{min-width:0;overflow:hidden}
+#waveform{width:100%;height:auto;min-height:180px;display:block;background:#0a111c;cursor:crosshair;touch-action:pan-y}
+.selection-row{padding-top:12px}
+.speaker-item{justify-content:flex-start}
+.speaker-item .speaker-color-dot{width:10px;height:10px}
+.speaker-item input{flex:1}
+.segment-card{position:relative;grid-template-columns:150px minmax(0,1fr);gap:14px;background:linear-gradient(145deg,#142235,#101c2b);border-color:#293c52}
+.segment-card.active{border-color:#fbbf24;box-shadow:0 0 0 1px rgba(251,191,36,.18)}
+.segment-card-heading{grid-column:1/-1;display:flex;align-items:center;gap:9px;min-height:25px;padding-bottom:8px;border-bottom:1px solid #293c52}
+.segment-card-heading strong{font-size:12px;color:#e6edf6;font-weight:650}
+.segment-heading-spacer{flex:1}
+.segment-time{grid-template-columns:1fr 1fr;align-content:start}
+.segment-speakers{gap:8px 13px}
+.speaker-choice{display:inline-flex;align-items:center;gap:5px}
+.segment-actions{flex-wrap:wrap}
+.jump-segment{background:#294357;color:#d9e8f4}
+.segment-card .transcript{min-height:60px}
+@media(max-width:850px){
+  .timeline-scroll{grid-template-columns:84px minmax(0,1fr)}
+  .timeline-track-label{padding:0 6px;gap:5px}
+  .timeline-track-name{font-size:10px}
+  .segment-card{grid-template-columns:1fr}
+  .segment-time{grid-template-columns:1fr 1fr}
+}
+@media(max-width:520px){
+  .timeline-panel{padding:13px 10px 12px}
+  .timeline-panel-heading h2{font-size:15px}
+  .timeline-legend{gap:9px;font-size:9px}
+  .timeline-scroll{grid-template-columns:72px minmax(0,1fr)}
+  .wave-tools{padding:7px}
+  .selection-row{gap:9px}
+  .segment-card{padding:11px}
+  .segment-card-heading{gap:7px}
+  .segment-card-heading strong{font-size:11px}
+}
+
+.timeline-track-label{margin-bottom:6px}

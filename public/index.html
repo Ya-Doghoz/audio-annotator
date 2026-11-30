@@ -33,9 +33,12 @@
         <div><p class="eyebrow">ANNOTATION WORKSPACE</p><h1 id="recordingTitle">Choose a recording</h1></div>
         <span id="duration" class="duration">00:00.000</span>
       </div>
-      <div class="player panel">
+      <section class="player panel timeline-panel">
+        <div class="timeline-panel-heading">
+          <div><p class="eyebrow">AUDIO TIMELINE</p><h2>Waveform & speaker tracks</h2></div>
+          <span class="timeline-local-note"><span class="status-dot"></span> Local only</span>
+        </div>
         <audio id="audio" controls preload="metadata"></audio>
-        <div class="wave-heading"><span>Waveform / range selection</span><span class="muted">Drag to select • Zoom in for precise boundaries</span></div>
         <div class="wave-tools" aria-label="Waveform zoom and navigation">
           <div class="zoom-buttons">
             <button id="zoomOut" class="small-button" type="button" disabled aria-label="Zoom out">−</button>
@@ -45,9 +48,27 @@
           </div>
           <label class="pan-control">Navigate <input id="wavePan" type="range" min="0" max="1000" value="0" step="1" disabled aria-label="Move through the zoomed waveform"></label>
         </div>
-        <canvas id="waveform" height="144" aria-label="Audio waveform. Drag to select a time range. Use zoom controls to inspect detail and Navigate to move through the recording."></canvas>
-        <div class="selection-row"><span id="selectionLabel">No range selected</span><label class="new-speaker-label">Assign to <select id="speakerForNew"><option value="">Unassigned</option></select></label><button id="createSegment" disabled>Create speech segment</button></div>
-      </div>
+        <div class="timeline-legend">
+          <span><i class="legend-wave"></i> Audio waveform</span>
+          <span><i class="legend-speaker"></i> Speaker speech</span>
+          <span><i class="legend-playhead"></i> Playhead</span>
+        </div>
+        <div class="timeline-scroll">
+          <div class="timeline-label-column">
+            <div id="timelineRulerSpacer" class="timeline-ruler-spacer"></div>
+            <div id="timelineAudioLabel" class="timeline-track-label audio-track-label"><span class="audio-icon">≋</span><span class="timeline-track-name">Audio</span></div>
+            <div id="timelineTrackLabels"></div>
+          </div>
+          <div class="timeline-canvas-column">
+            <canvas id="waveform" height="180" aria-label="Shared audio waveform and independent speaker annotation tracks. Drag on the waveform to select a time range. Tap a segment to seek to its start."></canvas>
+          </div>
+        </div>
+        <div class="selection-row">
+          <span id="selectionLabel">No range selected</span>
+          <label class="new-speaker-label">Assign to <select id="speakerForNew"><option value="">Unassigned</option></select></label>
+          <button id="createSegment" disabled>Create speech segment</button>
+        </div>
+      </section>
       <section class="segments-section">
         <div class="section-heading"><div><p class="eyebrow">ANNOTATION TRACKS</p><h2>Speech segments</h2></div><span class="muted" id="segmentCount">0 segments</span></div>
         <div id="segments" class="segments-list"><div class="empty-state">Import a recording to begin annotating.</div></div>
@@ -56,6 +77,12 @@
   </main>
   <template id="segmentTemplate">
     <article class="segment-card">
+      <div class="segment-card-heading">
+        <span class="segment-color-dot"></span>
+        <strong class="segment-speaker-label">Unassigned</strong>
+        <span class="segment-heading-spacer"></span>
+        <button class="jump-segment small-button" type="button" title="Jump to segment and play">▶ Play</button>
+      </div>
       <div class="segment-time"><label>Start <input class="start" type="number" min="0" step="0.001"></label><label>End <input class="end" type="number" min="0" step="0.001"></label></div>
       <div class="segment-main"><div class="segment-speakers"></div><textarea class="transcript" rows="2" placeholder="Enter transcript text…"></textarea>
         <div class="segment-actions"><select class="text-status"><option value="draft">Draft</option><option value="uncertain">Uncertain</option><option value="reviewed">Reviewed</option><option value="unintelligible">Unintelligible</option></select><button class="save-segment small-button" title="Save immediately">Save now</button><button class="delete-segment small-button danger">Delete</button></div>

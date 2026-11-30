@@ -26,3 +26,72 @@ export function timeAtPosition(clientX, left, width, window) {
   const fraction = Math.min(1, Math.max(0, (clientX - left) / width));
   return window.start + fraction * window.span;
 }
+
+
+/**
+ * Scale quiet recordings for useful visual inspection without allowing
+ * isolated transients to determine the display gain.
+ */
+export function normalizePeaks(peaks, target = 0.88) {
+  if (!Array.isArray(peaks) || peaks.length === 0) return [];
+  const finite = peaks.map(value => Number.isFinite(value) ? Math.max(0, value) : 0);
+  const sorted = [...finite].sort((a, b) => a - b);
+  const reference = sorted[Math.min(sorted.length - 1, Math.floor((sorted.length - 1) * 0.95))];
+  if (reference <= 1e-6) return finite.map(() => 0);
+  const gain = target / reference;
+  return finite.map(value => Math.min(1, value * gain));
+}
+
+
+export const SPEAKER_COLORS = Object.freeze([
+  '#3b82f6', '#f59e0b', '#10b981', '#a78bfa',
+  '#ef4444', '#06b6d4', '#ec4899', '#84cc16',
+  '#f97316', '#14b8a6', '#8b5cf6', '#64748b'
+]);
+
+/**
+ * Build one independent timeline lane per speaker. Intervals assigned to
+ * multiple speakers are represented in each corresponding lane. Overlapping
+ * intervals within one lane are stacked into sub-lanes instead of hiding one
+ * another. Unassigned speech gets its own neutral lane.
+ */
+export function buildSpeakerTrackLayout(segments, speakers, recordingId) {
+  const relevant = segments.filter(segment => segment.recordingId === recordingId);
+  const definitions = speakers.map((speaker, index) => ({
+    id: speaker.id,
+    label: speaker.label,
+    color: SPEAKER_COLORS[index % SPEAKER_COLORS.length],
+    items: relevant.filter(segment => segment.speakerIds.includes(speaker.id))
+  }));
+  const unassigned = relevant.filter(segment => !segment.speakerIds.length);
+  if (unassigned.length || definitions.length === 0) {
+    definitions.push({ id: null, label: 'Unassigned', color: '#64748b', items: unassigned });
+  }
+
+  const tracks = definitions.map(track => {
+    const laneEnds = [];
+    const items = [...track.items]
+      .sort((a, b) => a.start - b.start || a.end - b.end)
+      .map(segment => {
+        let lane = laneEnds.findIndex(end => end <= segment.start);
+        if (lane < 0) lane = laneEnds.length;
+        laneEnds[lane] = segment.end;
+        return { segment, lane };
+      });
+    const laneCount = Math.max(1, laneEnds.length);
+    return {
+      id: track.id,
+      label: track.label,
+      color: track.color,
+      items,
+      laneCount,
+      height: Math.max(46, laneCount * 20 + 10)
+    };
+  });
+
+  return {
+    tracks,
+    totalSegments: relevant.length,
+    totalHeight: tracks.reduce((height, track) => height + track.height + 6, 0)
+  };
+}
