@@ -44,9 +44,9 @@ export function normalizePeaks(peaks, target = 0.88) {
 
 
 export const SPEAKER_COLORS = Object.freeze([
-  '#3b82f6', '#f59e0b', '#10b981', '#a78bfa',
-  '#ef4444', '#06b6d4', '#ec4899', '#84cc16',
-  '#f97316', '#14b8a6', '#8b5cf6', '#64748b'
+  '#818cf8', '#f59e0b', '#34d399', '#f472b6',
+  '#22d3ee', '#a78bfa', '#fb7185', '#4ade80',
+  '#fb923c', '#2dd4bf', '#c084fc', '#94a3b8'
 ]);
 
 /**

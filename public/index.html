@@ -3,60 +3,139 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="theme-color" content="#101b2a">
-  <title>Audio Annotator</title>
+  <meta name="theme-color" content="#0a0c10">
+  <title>Audio Annotator — Local annotation studio</title>
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%236366f1'/%3E%3Cpath d='M8 13v6M13 9v14M18 11v10M23 14v4' stroke='%23ffffff' stroke-width='2.6' stroke-linecap='round'/%3E%3C/svg%3E">
   <link rel="stylesheet" href="/styles.css">
 </head>
 <body>
+  <div id="toasts" class="toasts" role="status" aria-live="polite"></div>
+
   <header class="topbar">
-    <a class="brand" href="/">Audio Annotator</a>
-    <div class="project-name"><span class="status-dot"></span><span id="projectName">My annotation project</span></div>
-    <span id="saveState" class="save-state" role="status" aria-live="polite">Local workspace</span>
+    <a class="brand" href="/">
+      <span class="brand-mark" aria-hidden="true">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M4 10v4M8 6.5v11M12 4v16M16 7.5v9M20 10.5v3"/></svg>
+      </span>
+      <span class="brand-text">Audio Annotator</span>
+      <span class="brand-tag">local studio</span>
+    </a>
+    <div class="project-chip" title="Current project">
+      <span class="status-dot" aria-hidden="true"></span>
+      <span id="projectName">My annotation project</span>
+    </div>
+    <div class="topbar-spacer"></div>
+    <span class="local-badge" title="Audio and data never leave this device">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="4.5" y="10.5" width="15" height="9.5" rx="2.5"/><path d="M8 10.5V8a4 4 0 0 1 8 0v2.5"/></svg>
+      Local only
+    </span>
+    <span id="saveState" class="save-state" role="status" aria-live="polite">Ready</span>
   </header>
+
   <main class="layout">
     <aside class="sidebar">
       <section class="panel">
-        <div class="section-heading"><h2>Recording</h2><span class="muted" id="recordingCount">0 files</span></div>
-        <label class="upload-button" for="audioFile">＋ Import audio</label>
+        <div class="section-heading">
+          <h2 class="section-title">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3.5 7A2.5 2.5 0 0 1 6 4.5h3.2a2 2 0 0 1 1.6.8l1 1.4H18A2.5 2.5 0 0 1 20.5 9v8a2.5 2.5 0 0 1-2.5 2.5H6A2.5 2.5 0 0 1 3.5 17z"/></svg>
+            Library
+          </h2>
+          <span class="count-badge" id="recordingCount">0</span>
+        </div>
+        <label class="upload-button" for="audioFile">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 15.5V5M8 8.5L12 4.5l4 4"/><path d="M5 14v4.5A1.5 1.5 0 0 0 6.5 20h11a1.5 1.5 0 0 0 1.5-1.5V14"/></svg>
+          Import audio
+        </label>
         <input id="audioFile" type="file" accept="audio/*,.wav,.flac,.opus">
-        <p class="hint">Audio stays on this device. Up to 512 MB per file.</p>
         <div id="recordings" class="recording-list"></div>
+        <p class="hint">Audio never leaves this device — up to 512 MB per file (WAV, MP3, FLAC, OGG, M4A…).</p>
       </section>
-      <section class="panel speakers-panel">
-        <div class="section-heading"><h2>Speakers</h2><button id="addSpeaker" class="small-button">＋ Add</button></div>
+
+      <section class="panel">
+        <div class="section-heading">
+          <h2 class="section-title">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="9" cy="8.5" r="3.2"/><path d="M3.5 19c.6-3 2.7-4.7 5.5-4.7s4.9 1.7 5.5 4.7"/><path d="M15.5 5.8a3.2 3.2 0 0 1 0 5.9M17.8 14.6c1.6.8 2.5 2.2 2.9 4"/></svg>
+            Speakers
+          </h2>
+          <button id="addSpeaker" class="small-button" type="button">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>
+            Add
+          </button>
+        </div>
         <div id="speakers" class="speaker-list"></div>
-        <p class="hint">Create speakers whenever you need them. Segments may remain unassigned.</p>
+        <p class="hint">Rename a speaker by editing its label. Segments may stay unassigned.</p>
+      </section>
+
+      <section class="panel workflow-panel">
+        <div class="section-heading">
+          <h2 class="section-title">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="6" cy="6" r="2.2"/><circle cx="18" cy="18" r="2.2"/><path d="M8.2 6H15a3 3 0 0 1 0 6H9a3 3 0 0 0 0 6h6.8"/></svg>
+            Workflow
+          </h2>
+        </div>
+        <ol class="workflow-list">
+          <li><span>1</span>Import a recording</li>
+          <li><span>2</span>Drag on the waveform to select speech</li>
+          <li><span>3</span>Assign speakers &amp; write the transcript</li>
+          <li><span>4</span>Mark a review status per segment</li>
+        </ol>
       </section>
     </aside>
+
     <section class="workspace">
       <div class="workspace-heading">
-        <div><p class="eyebrow">ANNOTATION WORKSPACE</p><h1 id="recordingTitle">Choose a recording</h1></div>
-        <span id="duration" class="duration">00:00.000</span>
-      </div>
-      <section class="player panel timeline-panel">
-        <div class="timeline-panel-heading">
-          <div><p class="eyebrow">AUDIO TIMELINE</p><h2>Waveform & speaker tracks</h2></div>
-          <span class="timeline-local-note"><span class="status-dot"></span> Local only</span>
+        <div class="workspace-title-block">
+          <p class="eyebrow">Annotation workspace</p>
+          <h1 id="recordingTitle">Choose a recording</h1>
         </div>
-        <audio id="audio" controls preload="metadata"></audio>
+        <div class="workspace-meta">
+          <span id="annotatedStat" class="meta-chip subtle"></span>
+          <span id="duration" class="meta-chip mono">00:00.000</span>
+        </div>
+      </div>
+
+      <section class="panel timeline-panel">
+        <div class="timeline-panel-heading">
+          <div>
+            <p class="eyebrow">Timeline</p>
+            <h2>Waveform &amp; speaker tracks</h2>
+          </div>
+          <span class="timeline-local-note"><span class="status-dot" aria-hidden="true"></span> Local only</span>
+        </div>
+        <div class="transport">
+          <audio id="audio" controls preload="metadata"></audio>
+        </div>
         <div class="wave-tools" aria-label="Waveform zoom and navigation">
           <div class="zoom-buttons">
-            <button id="zoomOut" class="small-button" type="button" disabled aria-label="Zoom out">−</button>
-            <span id="zoomLabel" class="zoom-label">1×</span>
-            <button id="zoomIn" class="small-button" type="button" disabled aria-label="Zoom in">＋</button>
+            <button id="zoomOut" class="icon-button" type="button" disabled aria-label="Zoom out">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="6.5"/><path d="M20 20l-3.4-3.4M8.5 11h5"/></svg>
+            </button>
+            <span id="zoomLabel" class="zoom-label">1.0×</span>
+            <button id="zoomIn" class="icon-button" type="button" disabled aria-label="Zoom in">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="6.5"/><path d="M20 20l-3.4-3.4M8.5 11h5M11 8.5v5"/></svg>
+            </button>
             <button id="zoomFit" class="small-button" type="button" disabled>Fit</button>
           </div>
-          <label class="pan-control">Navigate <input id="wavePan" type="range" min="0" max="1000" value="0" step="1" disabled aria-label="Move through the zoomed waveform"></label>
+          <label class="pan-control">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 7l-4 5 4 5M16 7l4 5-4 5"/></svg>
+            Navigate
+            <input id="wavePan" type="range" min="0" max="1000" value="0" step="1" disabled aria-label="Move through the zoomed waveform">
+          </label>
         </div>
         <div class="timeline-legend">
           <span><i class="legend-wave"></i> Audio waveform</span>
-          <span><i class="legend-speaker"></i> Speaker speech</span>
+          <span><i class="legend-speaker"></i> Speaker tracks</span>
+          <span><i class="legend-selection"></i> Selection</span>
           <span><i class="legend-playhead"></i> Playhead</span>
         </div>
         <div class="timeline-scroll">
           <div class="timeline-label-column">
             <div id="timelineRulerSpacer" class="timeline-ruler-spacer"></div>
-            <div id="timelineAudioLabel" class="timeline-track-label audio-track-label"><span class="audio-icon">≋</span><span class="timeline-track-name">Audio</span></div>
+            <div id="timelineAudioLabel" class="timeline-track-label audio-track-label">
+              <span class="audio-icon" aria-hidden="true">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M4 10v4M8 7v10M12 4.5v15M16 7v10M20 10v4"/></svg>
+              </span>
+              <span class="timeline-track-name">Audio</span>
+            </div>
             <div id="timelineTrackLabels"></div>
           </div>
           <div class="timeline-canvas-column">
@@ -64,28 +143,65 @@
           </div>
         </div>
         <div class="selection-row">
-          <span id="selectionLabel">No range selected</span>
-          <label class="new-speaker-label">Assign to <select id="speakerForNew"><option value="">Unassigned</option></select></label>
-          <button id="createSegment" disabled>Create speech segment</button>
+          <span id="selectionLabel" class="selection-label">No range selected</span>
+          <label class="new-speaker-label">Assign to
+            <select id="speakerForNew"><option value="">Unassigned</option></select>
+          </label>
+          <button id="createSegment" disabled>
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="8.5"/><path d="M12 8.5v7M8.5 12h7"/></svg>
+            Create segment
+          </button>
         </div>
       </section>
+
       <section class="segments-section">
-        <div class="section-heading"><div><p class="eyebrow">ANNOTATION TRACKS</p><h2>Speech segments</h2></div><span class="muted" id="segmentCount">0 segments</span></div>
+        <div class="section-heading">
+          <div>
+            <p class="eyebrow">Transcript</p>
+            <h2>Speech segments</h2>
+          </div>
+          <span class="muted" id="segmentCount">0 segments</span>
+        </div>
         <div id="segments" class="segments-list"><div class="empty-state">Import a recording to begin annotating.</div></div>
       </section>
     </section>
   </main>
+
   <template id="segmentTemplate">
     <article class="segment-card">
       <div class="segment-card-heading">
-        <span class="segment-color-dot"></span>
+        <span class="segment-color-dot" aria-hidden="true"></span>
         <strong class="segment-speaker-label">Unassigned</strong>
         <span class="segment-heading-spacer"></span>
-        <button class="jump-segment small-button" type="button" title="Jump to segment and play">▶ Play</button>
+        <button class="jump-segment small-button" type="button" title="Jump to segment and play">
+          <svg viewBox="0 0 24 24" fill="currentColor" stroke="none" aria-hidden="true"><path d="M8 5.5v13l10-6.5z"/></svg>
+          Play
+        </button>
       </div>
-      <div class="segment-time"><label>Start <input class="start" type="number" min="0" step="0.001"></label><label>End <input class="end" type="number" min="0" step="0.001"></label></div>
-      <div class="segment-main"><div class="segment-speakers"></div><textarea class="transcript" rows="2" placeholder="Enter transcript text…"></textarea>
-        <div class="segment-actions"><select class="text-status"><option value="draft">Draft</option><option value="uncertain">Uncertain</option><option value="reviewed">Reviewed</option><option value="unintelligible">Unintelligible</option></select><button class="save-segment small-button" title="Save immediately">Save now</button><button class="delete-segment small-button danger">Delete</button></div>
+      <div class="segment-time">
+        <label>Start <input class="start" type="number" min="0" step="0.001"></label>
+        <label>End <input class="end" type="number" min="0" step="0.001"></label>
+      </div>
+      <div class="segment-main">
+        <div class="segment-speakers"></div>
+        <textarea class="transcript" rows="2" placeholder="Type the transcript for this segment…"></textarea>
+        <div class="segment-actions">
+          <select class="text-status">
+            <option value="draft">Draft</option>
+            <option value="uncertain">Uncertain</option>
+            <option value="reviewed">Reviewed</option>
+            <option value="unintelligible">Unintelligible</option>
+          </select>
+          <span class="segment-actions-spacer"></span>
+          <button class="save-segment small-button" type="button" title="Save immediately">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>
+            Save
+          </button>
+          <button class="delete-segment small-button danger" type="button" title="Delete segment">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 7h16M9.5 7V5.5A1.5 1.5 0 0 1 11 4h2a1.5 1.5 0 0 1 1.5 1.5V7M6.5 7l1 12.5h9L17.5 7"/></svg>
+            Delete
+          </button>
+        </div>
       </div>
     </article>
   </template>
