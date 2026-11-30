@@ -8,13 +8,13 @@ The first runtime foundation is now in place:
 - Local Node.js server bound to `127.0.0.1`.
 - SQLite metadata store; audio assets remain as local files outside the database.
 - Audio import with file-size/type-extension checks and SHA-256 integrity hash.
-- Recording playback and a browser-generated waveform for files the browser can decode within the memory guard.
+- Recording playback and a browser-generated waveform with zoom (1×–64×), horizontal navigation, and precise range selection for files the browser can decode within the memory guard.
 - Freeform speech intervals with millisecond timing, editable transcript/status, and zero or more speaker links.
 - Overlap is preserved: segments are independent records and may cover the same time range.
 - Speaker identities use stable UUIDs; display labels can be changed independently.
 - No ASR model, cloud upload, telemetry, or remote processing.
 
-This is an early development slice, not a release-ready application. Audio-event lanes, robust long-file waveform generation, autosave/audit/undo, import/export, and project packaging are not implemented yet.
+This is an early development slice, not a release-ready application. Audio-event lanes, robust long-file waveform generation, audit/undo, import/export, and project packaging are not implemented yet.
 
 ## Requirements
 
