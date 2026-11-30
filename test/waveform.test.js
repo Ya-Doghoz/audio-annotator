@@ -11,7 +11,7 @@ test('zoom keeps the current viewport center and clamps at recording edges',()=>
   assert.equal(zoomed.zoom,4);
   assert.deepEqual(getVisibleWindow(100,zoomed.zoom,zoomed.viewStart),{start:37.5,end:62.5,span:25});
   const far=zoomAroundCenter(100,4,75,8);
-  assert.deepEqual(getVisibleWindow(100,far.zoom,far.viewStart),{start:87.5,end:100,span:12.5});
+  assert.deepEqual(getVisibleWindow(100,far.zoom,far.viewStart),{start:81.25,end:93.75,span:12.5});
 });
 
 test('zoom is clamped to supported minimum and maximum',()=>{
