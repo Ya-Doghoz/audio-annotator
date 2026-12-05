@@ -45,6 +45,37 @@ const MIGRATIONS = [{
       ON segments(recording_id, start_time, end_time);
     INSERT INTO project (id, name) VALUES (1, 'My annotation project');
   `
+}, {
+  // v3: time-bounded non-speech audio events (Issue #3, backend only).
+  // Version 2 is intentionally reserved for the in-review speaker-attribution
+  // migration of PR #10 so that PR keeps its number if it merges first;
+  // openDatabase simply applies every migration with a version above the
+  // recorded one, so the gap at v2 is harmless on a fresh or v1 database.
+  // Events are independent annotations: they may overlap speech segments and
+  // each other and are never merged, flattened, or written into segments.
+  // The category list is the fixed initial taxonomy from FR-036; user-defined
+  // categories (FR-037) stay deferred and would need a later migration, so no
+  // category table is required for this slice.
+  version: 3,
+  sql: `
+    CREATE TABLE audio_events (
+      id TEXT PRIMARY KEY,
+      recording_id TEXT NOT NULL REFERENCES recordings(id) ON DELETE CASCADE,
+      start_time REAL NOT NULL CHECK (start_time >= 0),
+      end_time REAL NOT NULL CHECK (end_time > start_time),
+      category TEXT NOT NULL CHECK (category IN
+        ('environmental-noise','mechanical-noise','traffic','wind','static-interference',
+         'music','laughter','cough','applause','impact-knock','alarm-ring','other')),
+      description TEXT NOT NULL DEFAULT '',
+      confidence REAL CHECK (confidence IS NULL OR (confidence >= 0 AND confidence <= 1)),
+      review_status TEXT NOT NULL DEFAULT 'unreviewed'
+        CHECK (review_status IN ('unreviewed','confirmed','rejected')),
+      created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+      updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+    );
+    CREATE INDEX idx_audio_events_recording_time
+      ON audio_events(recording_id, start_time, end_time);
+  `
 }];
 
 export function openDatabase(dataDir) {
@@ -93,5 +124,11 @@ export function readState(db) {
     FROM segments s LEFT JOIN segment_speakers ss ON ss.segment_id = s.id
     GROUP BY s.id ORDER BY s.start_time, s.created_at
   `).all().map(row => ({ ...row, speakerIds: JSON.parse(row.speakerIds) }));
-  return { project, recordings, speakers, segments };
+  const events = db.prepare(`
+    SELECT id, recording_id AS recordingId, start_time AS start, end_time AS end,
+           category, description, confidence, review_status AS reviewStatus,
+           created_at AS createdAt, updated_at AS updatedAt
+    FROM audio_events ORDER BY start_time, created_at
+  `).all();
+  return { project, recordings, speakers, segments, events };
 }

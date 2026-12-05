@@ -6,7 +6,9 @@ import crypto from 'node:crypto';
 import { createReadStream } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { openDatabase, readState, runInTransaction } from './db.js';
-import { isValidTimeRange, normalizeSpeakerIds, normalizeTranscript, isValidTextStatus } from './domain.js';
+import { isValidTimeRange, normalizeSpeakerIds, normalizeTranscript, isValidTextStatus,
+  isValidAudioEventCategory, isValidAudioEventReviewStatus, isValidAudioEventConfidence,
+  normalizeAudioEventDescription } from './domain.js';
 
 const ROOT = path.dirname(fileURLToPath(import.meta.url));
 const DATA_DIR = path.resolve(process.env.ANNOTATOR_DATA_DIR || path.join(ROOT, '..', 'data'));
@@ -154,6 +156,61 @@ app.patch('/api/segments/:id', (req, res) => {
 app.delete('/api/segments/:id', (req, res) => {
   const result = db.prepare('DELETE FROM segments WHERE id = ?').run(req.params.id);
   if (!result.changes) return fail(res, 404, 'Segment not found');
+  res.json({ ok: true });
+});
+
+app.post('/api/events', (req, res) => {
+  const { recordingId, start, end, category, description = '', confidence = null, reviewStatus = 'unreviewed' } = req.body || {};
+  if (!recordingId || !db.prepare('SELECT id FROM recordings WHERE id = ?').get(recordingId)) return fail(res, 404, 'Recording not found');
+  if (!isValidTimeRange(start, end)) return fail(res, 400, 'Invalid time interval');
+  if (!isValidAudioEventCategory(category)) return fail(res, 400, 'Invalid event category');
+  if (!isValidAudioEventReviewStatus(reviewStatus)) return fail(res, 400, 'Invalid review status');
+  if (!isValidAudioEventConfidence(confidence)) return fail(res, 400, 'Invalid confidence');
+  let normalizedDescription;
+  try { normalizedDescription = normalizeAudioEventDescription(description); } catch { return fail(res, 400, 'Invalid event description'); }
+  try {
+    const id = runInTransaction(db, () => {
+      const id = crypto.randomUUID();
+      db.prepare('INSERT INTO audio_events (id, recording_id, start_time, end_time, category, description, confidence, review_status) VALUES (?, ?, ?, ?, ?, ?, ?, ?)')
+        .run(id, recordingId, start, end, category, normalizedDescription, confidence, reviewStatus);
+      return id;
+    });
+    res.status(201).json({ id });
+  } catch { return fail(res, 400, 'Could not create event'); }
+});
+
+app.patch('/api/events/:id', (req, res) => {
+  const current = db.prepare('SELECT * FROM audio_events WHERE id = ?').get(req.params.id);
+  if (!current) return fail(res, 404, 'Event not found');
+  const start = req.body.start ?? current.start_time;
+  const end = req.body.end ?? current.end_time;
+  const category = req.body.category ?? current.category;
+  const reviewStatus = req.body.reviewStatus ?? current.review_status;
+  let description = current.description;
+  if (req.body.description !== undefined) {
+    try { description = normalizeAudioEventDescription(req.body.description); }
+    catch { return fail(res, 400, 'Invalid event description'); }
+  }
+  let confidence = current.confidence;
+  if (req.body.confidence !== undefined) {
+    confidence = req.body.confidence;
+    if (!isValidAudioEventConfidence(confidence)) return fail(res, 400, 'Invalid confidence');
+  }
+  if (!isValidTimeRange(start, end)) return fail(res, 400, 'Invalid time interval');
+  if (!isValidAudioEventCategory(category)) return fail(res, 400, 'Invalid event category');
+  if (!isValidAudioEventReviewStatus(reviewStatus)) return fail(res, 400, 'Invalid review status');
+  try {
+    runInTransaction(db, () => {
+      db.prepare('UPDATE audio_events SET start_time=?, end_time=?, category=?, description=?, confidence=?, review_status=?, updated_at=CURRENT_TIMESTAMP WHERE id=?')
+        .run(start, end, category, description, confidence, reviewStatus, req.params.id);
+    });
+    res.json({ ok: true });
+  } catch { return fail(res, 400, 'Could not update event'); }
+});
+
+app.delete('/api/events/:id', (req, res) => {
+  const result = db.prepare('DELETE FROM audio_events WHERE id = ?').run(req.params.id);
+  if (!result.changes) return fail(res, 404, 'Event not found');
   res.json({ ok: true });
 });
 

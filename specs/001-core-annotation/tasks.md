@@ -33,6 +33,8 @@ Tasks may be refined as implementation reveals details. Maintain requirement tra
 - [ ] T021 Support unassigned and unknown speaker attribution.
 - [x] T022 Add manual text to a segment and persist text status.
 - [ ] T023 Add audio event lanes and overlapping time-bounded events.
+  - [x] T023a Persist time-bounded audio events with the initial category taxonomy, optional description/confidence, review status, and a CRUD API. (FR-035, FR-036, FR-038; backend — Issue #3)
+  - [ ] T023b Display event lanes on the timeline. (FR-034; frontend — Issue #9)
 
 ## Phase 3 — Integrity and productivity
 - [x] T024 Implement debounced autosave and visible persistence status for speech segments.
