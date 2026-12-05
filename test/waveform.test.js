@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { getVisibleWindow, zoomAroundCenter, timeAtPosition, normalizePeaks, buildSpeakerTrackLayout, MAX_WAVEFORM_ZOOM } from '../public/waveform.js';
+import { getVisibleWindow, zoomAroundCenter, timeAtPosition, normalizePeaks, buildSpeakerTrackLayout, resolveSegmentAttribution, readableTextColor, SPEAKER_COLORS, UNASSIGNED_TRACK_COLOR, UNKNOWN_TRACK_COLOR, MAX_WAVEFORM_ZOOM } from '../public/waveform.js';
 
 test('full waveform view spans the complete recording',()=>{
   assert.deepEqual(getVisibleWindow(120,1,0),{start:0,end:120,span:120});
@@ -66,4 +66,63 @@ test('unassigned segments receive a separate track and empty projects still have
   ],[{id:'a',label:'A'}],'r');
   assert.equal(layout.tracks.length,2);
   assert.equal(layout.tracks[1].items[0].segment.id,'u');
+});
+
+test('attribution resolution derives assigned from links and never invents unknown',()=>{
+  assert.equal(resolveSegmentAttribution({speakerIds:['a'],speakerAttribution:'unknown'}),'assigned');
+  assert.equal(resolveSegmentAttribution({speakerIds:[]}),'unassigned');
+  assert.equal(resolveSegmentAttribution({speakerIds:[],speakerAttribution:'unassigned'}),'unassigned');
+  assert.equal(resolveSegmentAttribution({speakerIds:[],speakerAttribution:'unknown'}),'unknown');
+});
+
+test('unknown attribution gets its own lane while legacy segments stay unassigned',()=>{
+  const speakers=[{id:'a',label:'A'}];
+  const segments=[
+    {id:'legacy',recordingId:'r',start:0,end:1,speakerIds:[]},
+    {id:'rev',recordingId:'r',start:2,end:3,speakerIds:[],speakerAttribution:'unknown'},
+    {id:'linked',recordingId:'r',start:4,end:5,speakerIds:['a']}
+  ];
+  const layout=buildSpeakerTrackLayout(segments,speakers,'r');
+  assert.equal(layout.tracks.length,3);
+  const unassigned=layout.tracks.find(t=>t.id===null);
+  const unknown=layout.tracks.find(t=>t.id==='unknown');
+  assert.equal(unassigned.color,UNASSIGNED_TRACK_COLOR);
+  assert.deepEqual(unassigned.items.map(i=>i.segment.id),['legacy']);
+  assert.equal(unknown.label,'Unknown');
+  assert.equal(unknown.color,UNKNOWN_TRACK_COLOR);
+  assert.deepEqual(unknown.items.map(i=>i.segment.id),['rev']);
+});
+
+test('overlapping unknown segments stack inside the unknown lane',()=>{
+  const segments=[
+    {id:'u1',recordingId:'r',start:0,end:3,speakerIds:[],speakerAttribution:'unknown'},
+    {id:'u2',recordingId:'r',start:1,end:4,speakerIds:[],speakerAttribution:'unknown'}
+  ];
+  const layout=buildSpeakerTrackLayout(segments,[],'r');
+  const unknown=layout.tracks.find(t=>t.id==='unknown');
+  assert.deepEqual(unknown.items.map(i=>i.lane),[0,1]);
+  assert.equal(unknown.laneCount,2);
+});
+
+test('bar ink picks dark on light fills and light on dark fills',()=>{
+  assert.equal(readableTextColor('#f59e0b'),'#000000');
+  assert.equal(readableTextColor('#f43f5e'),'#000000');
+  assert.equal(readableTextColor('#64748b'),'#f8fafc');
+  assert.equal(readableTextColor('#1d4ed8'),'#f8fafc');
+});
+
+test('every speaker and attribution lane color gets a bar ink with at least 4.5:1 contrast',()=>{
+  const luminance=hex=>{
+    const n=Number.parseInt(hex.slice(1),16);
+    const channel=shift=>{
+      const c=((n>>shift)&255)/255;
+      return c<=0.03928?c/12.92:((c+0.055)/1.055)**2.4;
+    };
+    return 0.2126*channel(16)+0.7152*channel(8)+0.0722*channel(0);
+  };
+  const contrast=(a,b)=>(Math.max(a,b)+0.05)/(Math.min(a,b)+0.05);
+  for(const color of [...SPEAKER_COLORS,UNASSIGNED_TRACK_COLOR,UNKNOWN_TRACK_COLOR]){
+    const ink=readableTextColor(color);
+    assert.ok(contrast(luminance(color),luminance(ink))>=4.5,`${color} -> ${ink}`);
+  }
 });
