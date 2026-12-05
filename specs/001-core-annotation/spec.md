@@ -2,7 +2,7 @@
 
 **Feature ID:** AA-001  
 **Status:** Active — implementation in progress  
-**Version:** 0.2.0  
+**Version:** 0.3.0  
 **Created:** 2026-11-29
 
 ## 1. Problem
@@ -138,6 +138,8 @@ Exports annotation JSONL/manifest and a portable project package, then imports c
 - Ordinary overlapping speech is represented by separate utterance segments per speaker; each can carry its own transcript.
 - Multi-speaker segment association is available for shared/ambiguous vocal events without merging distinct speaker transcripts.
 - Segment-to-event association is not required; events are separate time-bounded annotations.
+- Audio events are independent annotations: each carries a stable ID, a category from the fixed initial taxonomy, an optional freeform description, an optional confidence in [0, 1], and a review status; event writes never merge, flatten, or rewrite speech segments.
+- The initial event category taxonomy (FR-036) is enforced at the schema level; user-defined event categories (FR-037) remain deferred until a later migration.
 - Speech text is optional and may be empty, uncertain, or unintelligible.
 - Multiple segments/events may overlap arbitrarily.
 - Audio assets are external files referenced by relative, validated project paths and content hashes.

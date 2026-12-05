@@ -9,7 +9,7 @@ test('SQLite model preserves overlapping segments, multiple speakers, and unassi
   const dir=fs.mkdtempSync(path.join(os.tmpdir(),'audio-annotator-'));
   t.after(()=>fs.rmSync(dir,{recursive:true,force:true}));
   const db=openDatabase(dir);t.after(()=>db.close());
-  assert.equal(db.prepare('SELECT MAX(version) AS version FROM schema_migrations').get().version,1);
+  assert.equal(db.prepare('SELECT MAX(version) AS version FROM schema_migrations').get().version,3);
   db.prepare('INSERT INTO recordings (id,original_name,stored_name,mime_type,size_bytes,sha256) VALUES (?,?,?,?,?,?)')
     .run('rec-1','lecture.wav','lecture.wav','audio/wav',100,'a'.repeat(64));
   db.prepare('INSERT INTO speakers (id,label) VALUES (?,?)').run('sp-1','Speaker A');
