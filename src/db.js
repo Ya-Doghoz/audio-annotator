@@ -1,6 +1,7 @@
 import { DatabaseSync } from 'node:sqlite';
 import fs from 'node:fs';
 import path from 'node:path';
+import { effectiveSpeakerAttribution } from './domain.js';
 
 const MIGRATIONS = [{
   version: 1,
@@ -44,6 +45,18 @@ const MIGRATIONS = [{
     CREATE INDEX idx_segments_recording_time
       ON segments(recording_id, start_time, end_time);
     INSERT INTO project (id, name) VALUES (1, 'My annotation project');
+  `
+}, {
+  // v2: explicit segment-level review state for speaker attribution.
+  // 'unassigned' = no attribution made yet; 'unknown' = the annotator
+  // reviewed the attribution and could not identify the speaker. Speaker
+  // links stay in segment_speakers; linking a speaker supersedes (resets)
+  // an 'unknown' declaration. The column is additive with a safe default,
+  // so v1 rows and all existing annotations are preserved unchanged.
+  version: 2,
+  sql: `
+    ALTER TABLE segments ADD COLUMN speaker_attribution TEXT NOT NULL DEFAULT 'unassigned'
+      CHECK (speaker_attribution IN ('unassigned','unknown'));
   `
 }];
 
@@ -89,9 +102,13 @@ export function readState(db) {
   const segments = db.prepare(`
     SELECT s.id, s.recording_id AS recordingId, s.start_time AS start,
            s.end_time AS end, s.text, s.text_status AS textStatus,
+           s.speaker_attribution AS speakerAttribution,
            COALESCE(json_group_array(ss.speaker_id) FILTER (WHERE ss.speaker_id IS NOT NULL), '[]') AS speakerIds
     FROM segments s LEFT JOIN segment_speakers ss ON ss.segment_id = s.id
     GROUP BY s.id ORDER BY s.start_time, s.created_at
-  `).all().map(row => ({ ...row, speakerIds: JSON.parse(row.speakerIds) }));
+  `).all().map(row => {
+    const speakerIds = JSON.parse(row.speakerIds);
+    return { ...row, speakerIds, speakerAttribution: effectiveSpeakerAttribution(speakerIds, row.speakerAttribution) };
+  });
   return { project, recordings, speakers, segments };
 }
