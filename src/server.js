@@ -6,7 +6,7 @@ import crypto from 'node:crypto';
 import { createReadStream } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { openDatabase, readState, runInTransaction } from './db.js';
-import { isValidTimeRange, normalizeSpeakerIds, normalizeTranscript, isValidTextStatus } from './domain.js';
+import { isValidTimeRange, normalizeSpeakerIds, normalizeTranscript, isValidTextStatus, isValidSpeakerAttribution } from './domain.js';
 
 const ROOT = path.dirname(fileURLToPath(import.meta.url));
 const DATA_DIR = path.resolve(process.env.ANNOTATOR_DATA_DIR || path.join(ROOT, '..', 'data'));
@@ -100,17 +100,19 @@ app.patch('/api/speakers/:id', (req, res) => {
 });
 
 app.post('/api/segments', (req, res) => {
-  const { recordingId, start, end, text = '', textStatus = 'draft', speakerIds = [] } = req.body || {};
+  const { recordingId, start, end, text = '', textStatus = 'draft', speakerIds = [], speakerAttribution = 'unassigned' } = req.body || {};
   if (!recordingId || !db.prepare('SELECT id FROM recordings WHERE id = ?').get(recordingId)) return fail(res, 404, 'Recording not found');
   if (!isValidTimeRange(start, end)) return fail(res, 400, 'Invalid time interval');
+  if (!isValidSpeakerAttribution(speakerAttribution)) return fail(res, 400, 'Invalid speaker attribution');
   let normalizedSpeakers;
   try { normalizedSpeakers = normalizeSpeakerIds(speakerIds); } catch { return fail(res, 400, 'Invalid speaker list'); }
+  if (speakerAttribution === 'unknown' && normalizedSpeakers.length) return fail(res, 400, 'Unknown attribution cannot be combined with linked speakers');
   if (!isValidTextStatus(textStatus)) return fail(res, 400, 'Invalid text status');
   try {
     const id = runInTransaction(db, () => {
       const id = crypto.randomUUID();
-      db.prepare('INSERT INTO segments (id, recording_id, start_time, end_time, text, text_status) VALUES (?, ?, ?, ?, ?, ?)')
-        .run(id, recordingId, start, end, normalizeTranscript(String(text)), textStatus);
+      db.prepare('INSERT INTO segments (id, recording_id, start_time, end_time, text, text_status, speaker_attribution) VALUES (?, ?, ?, ?, ?, ?, ?)')
+        .run(id, recordingId, start, end, normalizeTranscript(String(text)), textStatus, speakerAttribution);
       const link = db.prepare('INSERT INTO segment_speakers (segment_id, speaker_id) VALUES (?, ?)');
       for (const speakerId of normalizedSpeakers) {
         if (!db.prepare('SELECT id FROM speakers WHERE id = ?').get(speakerId)) throw new Error('Unknown speaker');
@@ -130,14 +132,26 @@ app.patch('/api/segments/:id', (req, res) => {
   const text = req.body.text ?? current.text;
   const textStatus = req.body.textStatus ?? current.text_status;
   const speakerIds = req.body.speakerIds;
+  const speakerAttribution = req.body.speakerAttribution;
   if (!isValidTimeRange(start, end)) return fail(res, 400, 'Invalid time interval');
   if (!isValidTextStatus(textStatus)) return fail(res, 400, 'Invalid text status');
+  if (speakerAttribution !== undefined && !isValidSpeakerAttribution(speakerAttribution)) return fail(res, 400, 'Invalid speaker attribution');
   let normalizedSpeakers;
   if (speakerIds !== undefined) { try { normalizedSpeakers = normalizeSpeakerIds(speakerIds); } catch { return fail(res, 400, 'Invalid speaker list'); } }
+  const finalSpeakers = speakerIds !== undefined ? normalizedSpeakers
+    : db.prepare('SELECT speaker_id FROM segment_speakers WHERE segment_id = ?').all(req.params.id).map(row => row.speaker_id);
+  // Linking speakers without an explicit new declaration supersedes (resets)
+  // a stored 'unknown': attribution has been made, so the review state no
+  // longer applies. Explicitly requesting 'unknown' with linked speakers is
+  // rejected instead of silently dropped.
+  const resolvedAttribution = speakerAttribution !== undefined ? speakerAttribution
+    : (speakerIds !== undefined && finalSpeakers.length > 0) ? 'unassigned'
+    : current.speaker_attribution;
+  if (resolvedAttribution === 'unknown' && finalSpeakers.length) return fail(res, 400, 'Unknown attribution cannot be combined with linked speakers');
   try {
     runInTransaction(db, () => {
-      db.prepare('UPDATE segments SET start_time=?, end_time=?, text=?, text_status=?, updated_at=CURRENT_TIMESTAMP WHERE id=?')
-        .run(start, end, normalizeTranscript(String(text)), textStatus, req.params.id);
+      db.prepare('UPDATE segments SET start_time=?, end_time=?, text=?, text_status=?, speaker_attribution=?, updated_at=CURRENT_TIMESTAMP WHERE id=?')
+        .run(start, end, normalizeTranscript(String(text)), textStatus, resolvedAttribution, req.params.id);
       if (speakerIds !== undefined) {
         const link = db.prepare('INSERT INTO segment_speakers (segment_id, speaker_id) VALUES (?, ?)');
         db.prepare('DELETE FROM segment_speakers WHERE segment_id = ?').run(req.params.id);

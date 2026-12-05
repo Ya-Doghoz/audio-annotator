@@ -2,7 +2,7 @@
 
 **Feature ID:** AA-001  
 **Status:** Active — implementation in progress  
-**Version:** 0.2.0  
+**Version:** 0.3.0  
 **Created:** 2026-11-29
 
 ## 1. Problem
@@ -137,6 +137,9 @@ Exports annotation JSONL/manifest and a portable project package, then imports c
 - Segment-to-speaker assignment is many-to-many, not a single speaker column.
 - Ordinary overlapping speech is represented by separate utterance segments per speaker; each can carry its own transcript.
 - Multi-speaker segment association is available for shared/ambiguous vocal events without merging distinct speaker transcripts.
+- Speaker attribution has three effective states: `assigned` (one or more linked speakers), `unassigned` (no links; attribution still pending), and `unknown` (no links; the annotator explicitly reviewed the attribution and recorded that the speaker identity cannot be determined).
+- Unknown attribution is a segment-level review state, never a synthetic speaker identity or sentinel UUID; it requires zero speaker links, and linking a speaker supersedes (resets) a previous unknown declaration.
+- Segments created before this distinction existed (schema v1) migrate as unassigned; migration never fabricates unknown attributions.
 - Segment-to-event association is not required; events are separate time-bounded annotations.
 - Speech text is optional and may be empty, uncertain, or unintelligible.
 - Multiple segments/events may overlap arbitrarily.

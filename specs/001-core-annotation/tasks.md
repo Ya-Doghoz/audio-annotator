@@ -30,7 +30,7 @@ Tasks may be refined as implementation reveals details. Maintain requirement tra
 - [ ] T018 Display shared waveform and time ruler with zoom/navigation.
 - [x] T019 Create/edit/delete speech intervals with millisecond precision.
 - [x] T020 Add/remove multiple speaker links on overlapping intervals.
-- [ ] T021 Support unassigned and unknown speaker attribution.
+- [x] T021 Support unassigned and unknown speaker attribution.
 - [x] T022 Add manual text to a segment and persist text status.
 - [ ] T023 Add audio event lanes and overlapping time-bounded events.
 

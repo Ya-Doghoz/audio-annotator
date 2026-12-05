@@ -12,6 +12,7 @@ The first runtime foundation is now in place:
 - Freeform speech intervals with millisecond timing, editable transcript/status, and zero or more speaker links.
 - Overlap is preserved: segments are independent records and may cover the same time range.
 - Speaker identities use stable UUIDs; display labels can be changed independently.
+- Speaker attribution distinguishes unassigned (attribution still pending) from unknown (reviewed; identity cannot be identified); unknown is an explicit segment-level state and never creates a fake speaker.
 - No ASR model, cloud upload, telemetry, or remote processing.
 
 This is an early development slice, not a release-ready application. Audio-event lanes, robust long-file waveform generation, audit/undo, import/export, and project packaging are not implemented yet.

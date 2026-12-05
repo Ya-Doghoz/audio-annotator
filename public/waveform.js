@@ -49,11 +49,16 @@ export const SPEAKER_COLORS = Object.freeze([
   '#f97316', '#14b8a6', '#8b5cf6', '#64748b'
 ]);
 
+export const UNASSIGNED_TRACK_COLOR = '#64748b';
+export const UNKNOWN_TRACK_COLOR = '#f43f5e';
+
 /**
  * Build one independent timeline lane per speaker. Intervals assigned to
  * multiple speakers are represented in each corresponding lane. Overlapping
  * intervals within one lane are stacked into sub-lanes instead of hiding one
- * another. Unassigned speech gets its own neutral lane.
+ * another. Unassigned speech (attribution pending) gets its own neutral
+ * lane, and segments whose attribution was explicitly reviewed as unknown
+ * get a separate lane so the two review states stay distinguishable.
  */
 export function buildSpeakerTrackLayout(segments, speakers, recordingId) {
   const relevant = segments.filter(segment => segment.recordingId === recordingId);
@@ -63,9 +68,13 @@ export function buildSpeakerTrackLayout(segments, speakers, recordingId) {
     color: SPEAKER_COLORS[index % SPEAKER_COLORS.length],
     items: relevant.filter(segment => segment.speakerIds.includes(speaker.id))
   }));
-  const unassigned = relevant.filter(segment => !segment.speakerIds.length);
+  const unassigned = relevant.filter(segment => !segment.speakerIds.length && segment.speakerAttribution !== 'unknown');
+  const unknown = relevant.filter(segment => !segment.speakerIds.length && segment.speakerAttribution === 'unknown');
   if (unassigned.length || definitions.length === 0) {
-    definitions.push({ id: null, label: 'Unassigned', color: '#64748b', items: unassigned });
+    definitions.push({ id: null, label: 'Unassigned', color: UNASSIGNED_TRACK_COLOR, items: unassigned });
+  }
+  if (unknown.length) {
+    definitions.push({ id: 'unknown', label: 'Unknown', color: UNKNOWN_TRACK_COLOR, items: unknown });
   }
 
   const tracks = definitions.map(track => {

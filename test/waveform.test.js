@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { getVisibleWindow, zoomAroundCenter, timeAtPosition, normalizePeaks, buildSpeakerTrackLayout, MAX_WAVEFORM_ZOOM } from '../public/waveform.js';
+import { getVisibleWindow, zoomAroundCenter, timeAtPosition, normalizePeaks, buildSpeakerTrackLayout, UNKNOWN_TRACK_COLOR, MAX_WAVEFORM_ZOOM } from '../public/waveform.js';
 
 test('full waveform view spans the complete recording',()=>{
   assert.deepEqual(getVisibleWindow(120,1,0),{start:0,end:120,span:120});
@@ -66,4 +66,25 @@ test('unassigned segments receive a separate track and empty projects still have
   ],[{id:'a',label:'A'}],'r');
   assert.equal(layout.tracks.length,2);
   assert.equal(layout.tracks[1].items[0].segment.id,'u');
+});
+
+test('reviewed-unknown attribution gets its own lane separate from unassigned',()=>{
+  const layout=buildSpeakerTrackLayout([
+    {id:'u',recordingId:'r',start:0,end:1,speakerIds:[],speakerAttribution:'unassigned'},
+    {id:'k',recordingId:'r',start:2,end:3,speakerIds:[],speakerAttribution:'unknown'},
+    {id:'a',recordingId:'r',start:4,end:5,speakerIds:['sp-1']}
+  ],[{id:'sp-1',label:'A'}],'r');
+  assert.deepEqual(layout.tracks.map(track=>track.label),['A','Unassigned','Unknown']);
+  assert.deepEqual(layout.tracks[1].items.map(item=>item.segment.id),['u']);
+  assert.deepEqual(layout.tracks[2].items.map(item=>item.segment.id),['k']);
+  assert.equal(layout.tracks[2].color,UNKNOWN_TRACK_COLOR);
+});
+
+test('segments without an attribution field stay in the unassigned lane for backward compatibility',()=>{
+  const layout=buildSpeakerTrackLayout([
+    {id:'legacy',recordingId:'r',start:0,end:1,speakerIds:[]}
+  ],[],'r');
+  assert.equal(layout.tracks.length,1);
+  assert.equal(layout.tracks[0].label,'Unassigned');
+  assert.deepEqual(layout.tracks[0].items.map(item=>item.segment.id),['legacy']);
 });

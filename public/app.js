@@ -1,4 +1,4 @@
-import { getVisibleWindow, zoomAroundCenter, timeAtPosition, normalizePeaks, buildSpeakerTrackLayout, SPEAKER_COLORS, MIN_WAVEFORM_ZOOM, MAX_WAVEFORM_ZOOM } from '/waveform.js';
+import { getVisibleWindow, zoomAroundCenter, timeAtPosition, normalizePeaks, buildSpeakerTrackLayout, SPEAKER_COLORS, UNASSIGNED_TRACK_COLOR, UNKNOWN_TRACK_COLOR, MIN_WAVEFORM_ZOOM, MAX_WAVEFORM_ZOOM } from '/waveform.js';
 
 const $ = (selector, root = document) => root.querySelector(selector);
 const state = { project:null, recordings:[], speakers:[], segments:[], recordingId:null, duration:0, peaks:[], selection:null, drag:null, zoom:1, viewStart:0, trackLayout:null, timelineHeight:0, activeSegmentId:null };
@@ -47,7 +47,8 @@ async function persistSegment(item, card) {
     end: Number($('.end', card).value),
     text: $('.transcript', card).value,
     textStatus: $('.text-status', card).value,
-    speakerIds: [...$('.segment-speakers', card).querySelectorAll('input:not([data-none]):checked')].map(input => input.value)
+    speakerIds: [...$('.segment-speakers', card).querySelectorAll('input:not([data-none]):not([data-unknown]):checked')].map(input => input.value),
+    speakerAttribution: $('[data-unknown]', card).checked ? 'unknown' : 'unassigned'
   };
   try {
     await api(`/api/segments/${id}`, {
@@ -56,7 +57,7 @@ async function persistSegment(item, card) {
       body: JSON.stringify(payload)
     });
     const saved = state.segments.find(segment => segment.id === id);
-    if (saved) Object.assign(saved, payload);
+    if (saved) Object.assign(saved, payload, { speakerAttribution: payload.speakerIds.length ? 'assigned' : payload.speakerAttribution });
     if ((segmentEditVersions.get(id) || 0) === version) notify('Autosaved locally');
     drawWaveform();
   } catch (error) {
@@ -115,8 +116,9 @@ function renderSpeakers() {
 function renderNewSpeakerSelect() {
   const select=$('#speakerForNew'); if(!select)return; const previous=select.value; select.replaceChildren();
   const none=document.createElement('option'); none.value=''; none.textContent='Unassigned'; select.append(none);
+  const unknown=document.createElement('option'); unknown.value='unknown'; unknown.textContent='Unknown (cannot identify)'; select.append(unknown);
   state.speakers.forEach(s=>{const option=document.createElement('option');option.value=s.id;option.textContent=s.label;select.append(option);});
-  if(state.speakers.some(s=>s.id===previous))select.value=previous;
+  if(previous===''||previous==='unknown'||state.speakers.some(s=>s.id===previous))select.value=previous;
 }
 function renderSegments() {
   const root=$('#segments'); root.replaceChildren();
@@ -133,15 +135,19 @@ function renderSegments() {
     $('.start',card).value=item.start; $('.end',card).value=item.end;
     $('.transcript',card).value=item.text; $('.text-status',card).value=item.textStatus;
     const firstSpeakerIndex=state.speakers.findIndex(s=>item.speakerIds.includes(s.id));
-    const color=firstSpeakerIndex>=0?SPEAKER_COLORS[firstSpeakerIndex%SPEAKER_COLORS.length]:'#64748b';
+    const color=firstSpeakerIndex>=0?SPEAKER_COLORS[firstSpeakerIndex%SPEAKER_COLORS.length]
+      :item.speakerAttribution==='unknown'?UNKNOWN_TRACK_COLOR:UNASSIGNED_TRACK_COLOR;
     $('.segment-color-dot',card).style.background=color;
     $('.segment-speaker-label',card).textContent=item.speakerIds.length
-      ? item.speakerIds.map(id=>state.speakers.find(s=>s.id===id)?.label||'Unknown').join(' + ')
-      : 'Unassigned';
+      ? item.speakerIds.map(id=>state.speakers.find(s=>s.id===id)?.label||id).join(' + ')
+      : item.speakerAttribution==='unknown'?'Unknown':'Unassigned';
     const speakerBox=$('.segment-speakers',card);
     const none=document.createElement('label'); none.className='speaker-choice';
-    const noneInput=document.createElement('input');noneInput.type='checkbox';noneInput.checked=item.speakerIds.length===0;noneInput.dataset.none='1';
+    const noneInput=document.createElement('input');noneInput.type='checkbox';noneInput.checked=item.speakerIds.length===0&&item.speakerAttribution!=='unknown';noneInput.dataset.none='1';
     none.append(noneInput,document.createTextNode('Unassigned'));speakerBox.append(none);
+    const unknownChoice=document.createElement('label');unknownChoice.className='speaker-choice';
+    const unknownInput=document.createElement('input');unknownInput.type='checkbox';unknownInput.checked=item.speakerAttribution==='unknown';unknownInput.dataset.unknown='1';
+    unknownChoice.append(unknownInput,document.createTextNode('Unknown'));speakerBox.append(unknownChoice);
     state.speakers.forEach((speaker,index)=>{
       const label=document.createElement('label');label.className='speaker-choice';
       const input=document.createElement('input');input.type='checkbox';input.value=speaker.id;input.checked=item.speakerIds.includes(speaker.id);
@@ -149,12 +155,23 @@ function renderSegments() {
       label.append(input,marker,document.createTextNode(speaker.label));speakerBox.append(label);
     });
     const noneBox=$('[data-none]',card);
+    const unknownBox=$('[data-unknown]',card);
     noneBox.addEventListener('change',()=>{
-      if(noneBox.checked)speakerBox.querySelectorAll('input:not([data-none])').forEach(x=>x.checked=false);
+      if(noneBox.checked){
+        unknownBox.checked=false;
+        speakerBox.querySelectorAll('input:not([data-none]):not([data-unknown])').forEach(x=>x.checked=false);
+      }
       scheduleSegmentSave(item,card);
     });
-    speakerBox.querySelectorAll('input:not([data-none])').forEach(x=>x.addEventListener('change',()=>{
-      if(x.checked)noneBox.checked=false;
+    unknownBox.addEventListener('change',()=>{
+      if(unknownBox.checked){
+        noneBox.checked=false;
+        speakerBox.querySelectorAll('input:not([data-none]):not([data-unknown])').forEach(x=>x.checked=false);
+      }
+      scheduleSegmentSave(item,card);
+    });
+    speakerBox.querySelectorAll('input:not([data-none]):not([data-unknown])').forEach(x=>x.addEventListener('change',()=>{
+      if(x.checked){noneBox.checked=false;unknownBox.checked=false;}
       scheduleSegmentSave(item,card);
     }));
     ['.start','.end','.transcript'].forEach(selector=>{
@@ -386,8 +403,9 @@ $('#createSegment').onclick=async()=>{
   if(!state.selection||!state.recordingId)return;
   try{
     const selected=$('#speakerForNew')?.value;
-    const speakerIds=selected?[selected]:[];
-    await api('/api/segments',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({recordingId:state.recordingId,start:state.selection.start,end:state.selection.end,speakerIds})});
+    const speakerIds=selected&&selected!=='unknown'?[selected]:[];
+    const speakerAttribution=selected==='unknown'?'unknown':'unassigned';
+    await api('/api/segments',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({recordingId:state.recordingId,start:state.selection.start,end:state.selection.end,speakerIds,speakerAttribution})});
     state.selection=null;$('#createSegment').disabled=true;$('#selectionLabel').textContent='No range selected';await refresh();notify('Segment saved locally');
   }catch(e){notify(e.message,true);}
 };

@@ -76,3 +76,78 @@ test('local API imports audio and preserves overlapping, editable speaker annota
   assert.equal(edited.textStatus,'reviewed');
   assert.deepEqual(new Set(edited.speakerIds),new Set([speakerA.id,speakerB.id]));
 });
+
+test('API distinguishes unassigned from reviewed-unknown speaker attribution', async t => {
+  const dataDir=fs.mkdtempSync(path.join(os.tmpdir(),'audio-annotator-api-'));
+  const port=await freePort();
+  const child=spawn(process.execPath,['src/server.js'],{
+    cwd:process.cwd(),
+    env:{...process.env,PORT:String(port),ANNOTATOR_DATA_DIR:dataDir},
+    stdio:'ignore'
+  });
+  t.after(async()=>{
+    if(child.exitCode===null){child.kill('SIGTERM');await once(child,'exit');}
+    fs.rmSync(dataDir,{recursive:true,force:true});
+  });
+  const base=`http://127.0.0.1:${port}`;
+  let ready=false;
+  for(let i=0;i<60;i++){
+    try{const response=await fetch(base+'/api/health');if(response.ok){ready=true;break;}}
+    catch{}
+    await new Promise(resolve=>setTimeout(resolve,100));
+  }
+  assert.equal(ready,true,'server should start on loopback');
+  const form=new FormData();
+  form.append('audio',new Blob([Buffer.from('synthetic audio fixture')],{type:'audio/wav'}),'fixture.wav');
+  const recordingId=(await (await fetch(base+'/api/recordings',{method:'POST',body:form})).json()).id;
+  const speakerId=(await (await fetch(base+'/api/speakers',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({label:'A'})})).json()).id;
+  const post=async body=>fetch(base+'/api/segments',{
+    method:'POST',headers:{'Content-Type':'application/json'},
+    body:JSON.stringify({recordingId,...body})
+  });
+  const patch=async(id,body)=>fetch(base+`/api/segments/${id}`,{
+    method:'PATCH',headers:{'Content-Type':'application/json'},
+    body:JSON.stringify(body)
+  });
+  const segments=async()=>(await (await fetch(base+'/api/state')).json()).segments;
+
+  const unknown=await post({start:1,end:2,speakerIds:[],speakerAttribution:'unknown'});
+  assert.equal(unknown.status,201);
+  const unknownId=(await unknown.json()).id;
+  let current=await segments();
+  let segment=current.find(s=>s.id===unknownId);
+  assert.equal(segment.speakerAttribution,'unknown');
+  assert.deepEqual(segment.speakerIds,[]);
+
+  assert.equal((await post({start:2,end:3,speakerIds:[speakerId],speakerAttribution:'unknown'})).status,400);
+  assert.equal((await post({start:3,end:4,speakerAttribution:'bogus'})).status,400);
+
+  const legacy=await post({start:4,end:5,speakerIds:[]});
+  assert.equal(legacy.status,201);
+  const legacyId=(await legacy.json()).id;
+  current=await segments();
+  assert.equal(current.find(s=>s.id===legacyId).speakerAttribution,'unassigned');
+
+  assert.equal((await patch(unknownId,{speakerIds:[speakerId]})).status,200);
+  current=await segments();
+  segment=current.find(s=>s.id===unknownId);
+  assert.equal(segment.speakerAttribution,'assigned');
+  assert.deepEqual(segment.speakerIds,[speakerId]);
+
+  assert.equal((await patch(unknownId,{speakerAttribution:'unknown'})).status,400);
+  assert.equal((await patch(legacyId,{speakerAttribution:'nope'})).status,400);
+
+  assert.equal((await patch(unknownId,{speakerIds:[],speakerAttribution:'unknown'})).status,200);
+  current=await segments();
+  segment=current.find(s=>s.id===unknownId);
+  assert.equal(segment.speakerAttribution,'unknown');
+  assert.deepEqual(segment.speakerIds,[]);
+
+  assert.equal((await patch(legacyId,{speakerAttribution:'unknown'})).status,200);
+  current=await segments();
+  assert.equal(current.find(s=>s.id===legacyId).speakerAttribution,'unknown');
+  assert.equal((await patch(legacyId,{text:'still unknown after text edit'})).status,200);
+  current=await segments();
+  assert.equal(current.find(s=>s.id===legacyId).speakerAttribution,'unknown');
+  assert.equal(current.find(s=>s.id===legacyId).text,'still unknown after text edit');
+});
