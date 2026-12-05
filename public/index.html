@@ -3,89 +3,115 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="theme-color" content="#101b2a">
+  <meta name="theme-color" content="#0b1220">
+  <meta name="color-scheme" content="dark">
   <title>Audio Annotator</title>
   <link rel="stylesheet" href="/styles.css">
 </head>
 <body>
+  <a class="skip-link" href="#workspace">Skip to annotation workspace</a>
   <header class="topbar">
     <a class="brand" href="/">Audio Annotator</a>
-    <div class="project-name"><span class="status-dot"></span><span id="projectName">My annotation project</span></div>
-    <span id="saveState" class="save-state" role="status" aria-live="polite">Local workspace</span>
+    <div class="project-name"><span class="status-dot" aria-hidden="true"></span><span id="projectName">My annotation project</span></div>
+    <span id="saveState" class="save-state" role="status" aria-live="polite" data-state="idle">Local workspace</span>
   </header>
   <main class="layout">
-    <aside class="sidebar">
-      <section class="panel">
-        <div class="section-heading"><h2>Recording</h2><span class="muted" id="recordingCount">0 files</span></div>
-        <label class="upload-button" for="audioFile">＋ Import audio</label>
-        <input id="audioFile" type="file" accept="audio/*,.wav,.flac,.opus">
-        <p class="hint">Audio stays on this device. Up to 512 MB per file.</p>
-        <div id="recordings" class="recording-list"></div>
-      </section>
-      <section class="panel speakers-panel">
-        <div class="section-heading"><h2>Speakers</h2><button id="addSpeaker" class="small-button">＋ Add</button></div>
-        <div id="speakers" class="speaker-list"></div>
-        <p class="hint">Create speakers whenever you need them. Segments may remain unassigned.</p>
-      </section>
-    </aside>
-    <section class="workspace">
+    <section class="workspace" id="workspace" aria-label="Annotation workspace">
       <div class="workspace-heading">
-        <div><p class="eyebrow">ANNOTATION WORKSPACE</p><h1 id="recordingTitle">Choose a recording</h1></div>
+        <div class="workspace-title">
+          <p class="eyebrow">Annotation workspace</p>
+          <h1 id="recordingTitle">Choose a recording</h1>
+        </div>
         <span id="duration" class="duration">00:00.000</span>
       </div>
-      <section class="player panel timeline-panel">
+      <section class="panel timeline-panel" aria-labelledby="timelineHeading">
         <div class="timeline-panel-heading">
-          <div><p class="eyebrow">AUDIO TIMELINE</p><h2>Waveform & speaker tracks</h2></div>
-          <span class="timeline-local-note"><span class="status-dot"></span> Local only</span>
+          <h2 id="timelineHeading">Waveform &amp; speaker tracks</h2>
+          <span class="local-note"><span class="status-dot" aria-hidden="true"></span> Local only</span>
         </div>
         <audio id="audio" controls preload="metadata"></audio>
-        <div class="wave-tools" aria-label="Waveform zoom and navigation">
+        <div class="wave-tools" role="group" aria-label="Waveform zoom and navigation">
           <div class="zoom-buttons">
-            <button id="zoomOut" class="small-button" type="button" disabled aria-label="Zoom out">−</button>
+            <button id="zoomOut" class="small-button icon-button" type="button" disabled aria-label="Zoom out">−</button>
             <span id="zoomLabel" class="zoom-label">1×</span>
-            <button id="zoomIn" class="small-button" type="button" disabled aria-label="Zoom in">＋</button>
+            <button id="zoomIn" class="small-button icon-button" type="button" disabled aria-label="Zoom in">＋</button>
             <button id="zoomFit" class="small-button" type="button" disabled>Fit</button>
           </div>
           <label class="pan-control">Navigate <input id="wavePan" type="range" min="0" max="1000" value="0" step="1" disabled aria-label="Move through the zoomed waveform"></label>
         </div>
-        <div class="timeline-legend">
-          <span><i class="legend-wave"></i> Audio waveform</span>
+        <div class="timeline-legend" aria-hidden="true">
+          <span><i class="legend-wave"></i> Waveform</span>
           <span><i class="legend-speaker"></i> Speaker speech</span>
+          <span><i class="legend-unassigned"></i> Unassigned</span>
+          <span><i class="legend-unknown"></i> Unknown</span>
           <span><i class="legend-playhead"></i> Playhead</span>
         </div>
         <div class="timeline-scroll">
           <div class="timeline-label-column">
             <div id="timelineRulerSpacer" class="timeline-ruler-spacer"></div>
-            <div id="timelineAudioLabel" class="timeline-track-label audio-track-label"><span class="audio-icon">≋</span><span class="timeline-track-name">Audio</span></div>
+            <div id="timelineAudioLabel" class="timeline-track-label audio-track-label"><span class="audio-icon" aria-hidden="true">≋</span><span class="timeline-track-name">Audio</span></div>
             <div id="timelineTrackLabels"></div>
           </div>
           <div class="timeline-canvas-column">
-            <canvas id="waveform" height="180" aria-label="Shared audio waveform and independent speaker annotation tracks. Drag on the waveform to select a time range. Tap a segment to seek to its start."></canvas>
+            <canvas id="waveform" height="180" tabindex="0" aria-describedby="canvasKeys" aria-label="Shared audio waveform and independent speaker annotation tracks. Drag on the waveform to select a time range. Tap a segment to seek to its start."></canvas>
           </div>
         </div>
+        <p class="hint keyboard-hint" id="canvasKeys">Keyboard: ←/→ seek 1 s · Shift+←/→ seek 10 s · +/− zoom · Space play/pause · Esc clear selection</p>
         <div class="selection-row">
-          <span id="selectionLabel">No range selected</span>
+          <span id="selectionLabel" class="selection-label">No range selected</span>
           <label class="new-speaker-label">Assign to <select id="speakerForNew"><option value="">Unassigned</option></select></label>
-          <button id="createSegment" disabled>Create speech segment</button>
+          <button id="createSegment" type="button" disabled>Create speech segment</button>
         </div>
       </section>
-      <section class="segments-section">
-        <div class="section-heading"><div><p class="eyebrow">ANNOTATION TRACKS</p><h2>Speech segments</h2></div><span class="muted" id="segmentCount">0 segments</span></div>
+      <section class="segments-section" aria-labelledby="segmentsHeading">
+        <div class="section-heading"><h2 id="segmentsHeading">Speech segments</h2><span class="muted" id="segmentCount">0 segments</span></div>
         <div id="segments" class="segments-list"><div class="empty-state">Import a recording to begin annotating.</div></div>
       </section>
     </section>
+    <aside class="library" aria-label="Recordings and speakers">
+      <details class="panel lib-section" open>
+        <summary class="lib-summary"><h2 class="lib-title">Recordings</h2><span class="muted" id="recordingCount">0 files</span></summary>
+        <div class="lib-body">
+          <button id="importAudio" class="upload-button" type="button">＋ Import audio</button>
+          <input id="audioFile" class="visually-hidden" type="file" accept="audio/*,.wav,.flac,.opus" tabindex="-1" aria-hidden="true">
+          <p class="hint">Audio stays on this device. Up to 512 MB per file.</p>
+          <div id="recordings" class="recording-list"></div>
+        </div>
+      </details>
+      <details class="panel lib-section" open>
+        <summary class="lib-summary"><h2 class="lib-title">Speakers</h2><span class="muted" id="speakerCount">0 speakers</span></summary>
+        <div class="lib-body">
+          <form id="newSpeakerForm" class="new-speaker-form">
+            <input id="newSpeakerLabel" type="text" maxlength="80" placeholder="New speaker label" aria-label="New speaker label" enterkeyhint="done" autocomplete="off">
+            <button id="addSpeaker" class="small-button" type="submit">＋ Add</button>
+          </form>
+          <div id="speakers" class="speaker-list"></div>
+          <p class="hint">Create speakers whenever you need them. Segments may remain unassigned.</p>
+        </div>
+      </details>
+    </aside>
   </main>
   <template id="segmentTemplate">
     <article class="segment-card">
       <div class="segment-card-heading">
-        <span class="segment-color-dot"></span>
-        <strong class="segment-speaker-label">Unassigned</strong>
+        <span class="segment-color-dot" aria-hidden="true"></span>
+        <strong class="segment-speaker-label">Speech segment</strong>
+        <span class="attribution-badge" data-state="unassigned">Unassigned</span>
         <span class="segment-heading-spacer"></span>
         <button class="jump-segment small-button" type="button" title="Jump to segment and play">▶ Play</button>
       </div>
-      <div class="segment-time"><label>Start <input class="start" type="number" min="0" step="0.001"></label><label>End <input class="end" type="number" min="0" step="0.001"></label></div>
-      <div class="segment-main"><div class="segment-speakers"></div><textarea class="transcript" rows="2" placeholder="Enter transcript text…"></textarea>
-        <div class="segment-actions"><select class="text-status"><option value="draft">Draft</option><option value="uncertain">Uncertain</option><option value="reviewed">Reviewed</option><option value="unintelligible">Unintelligible</option></select><button class="save-segment small-button" title="Save immediately">Save now</button><button class="delete-segment small-button danger">Delete</button></div>
+      <div class="segment-time">
+        <label>Start <input class="start" type="number" min="0" step="0.001" inputmode="decimal"></label>
+        <label>End <input class="end" type="number" min="0" step="0.001" inputmode="decimal"></label>
+      </div>
+      <div class="segment-main">
+        <div class="segment-speakers" role="group" aria-label="Speaker attribution"></div>
+        <textarea class="transcript" rows="2" placeholder="Enter transcript text…"></textarea>
+        <div class="segment-actions">
+          <select class="text-status" aria-label="Transcript review status"><option value="draft">Draft</option><option value="uncertain">Uncertain</option><option value="reviewed">Reviewed</option><option value="unintelligible">Unintelligible</option></select>
+          <button class="save-segment small-button" type="button" title="Save immediately">Save now</button>
+          <button class="delete-segment small-button danger" type="button">Delete</button>
+        </div>
       </div>
     </article>
   </template>

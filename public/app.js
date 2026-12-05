@@ -1,4 +1,4 @@
-import { getVisibleWindow, zoomAroundCenter, timeAtPosition, normalizePeaks, buildSpeakerTrackLayout, SPEAKER_COLORS, MIN_WAVEFORM_ZOOM, MAX_WAVEFORM_ZOOM } from '/waveform.js';
+import { getVisibleWindow, zoomAroundCenter, timeAtPosition, normalizePeaks, buildSpeakerTrackLayout, resolveSegmentAttribution, readableTextColor, SPEAKER_COLORS, UNASSIGNED_TRACK_COLOR, UNKNOWN_TRACK_COLOR, MIN_WAVEFORM_ZOOM, MAX_WAVEFORM_ZOOM } from '/waveform.js';
 
 const $ = (selector, root = document) => root.querySelector(selector);
 const state = { project:null, recordings:[], speakers:[], segments:[], recordingId:null, duration:0, peaks:[], selection:null, drag:null, zoom:1, viewStart:0, trackLayout:null, timelineHeight:0, activeSegmentId:null };
@@ -15,8 +15,9 @@ async function api(url, options = {}) {
   return data;
 }
 function notify(message, error = false) {
-  $('#saveState').textContent = message;
-  $('#saveState').style.color = error ? '#ff9eaa' : '';
+  const el = $('#saveState');
+  el.textContent = message;
+  el.dataset.state = error ? 'error' : message.endsWith('…') ? 'busy' : 'ok';
 }
 function scheduleSegmentSave(item, card, immediate = false) {
   const id = item.id;
@@ -42,12 +43,22 @@ async function persistSegment(item, card) {
   }
   savingSegments.add(id);
   const version = segmentEditVersions.get(id) || 0;
+  const speakerIds = [...$('.segment-speakers', card).querySelectorAll('input:not([data-none]):checked')].map(input => input.value);
+  // Attribution payload follows the reviewed PR #10 contract: linking or an
+  // explicit 'Unassigned' choice declares 'unassigned'; otherwise a stored
+  // 'unknown' review is preserved. The current main API ignores the extra
+  // field; PR #10 honors it. No unknown-declaration editor ships here (it
+  // arrives with PR #10).
+  const speakerAttribution = speakerIds.length || $('[data-none]', card).checked
+    ? 'unassigned'
+    : item.speakerAttribution === 'unknown' ? 'unknown' : 'unassigned';
   const payload = {
     start: Number($('.start', card).value),
     end: Number($('.end', card).value),
     text: $('.transcript', card).value,
     textStatus: $('.text-status', card).value,
-    speakerIds: [...$('.segment-speakers', card).querySelectorAll('input:not([data-none]):checked')].map(input => input.value)
+    speakerIds,
+    speakerAttribution
   };
   try {
     await api(`/api/segments/${id}`, {
@@ -90,8 +101,14 @@ async function refresh() {
 function renderRecordings() {
   $('#recordingCount').textContent = `${state.recordings.length} files`;
   const root = $('#recordings'); root.replaceChildren();
+  if (!state.recordings.length) {
+    const empty = document.createElement('div'); empty.className = 'empty-state';
+    empty.textContent = 'No recordings yet. Import audio to begin.';
+    root.append(empty); return;
+  }
   state.recordings.forEach(item => {
     const button = document.createElement('button');
+    button.type = 'button';
     button.className = 'recording-item' + (item.id === state.recordingId ? ' active' : '');
     const name = document.createElement('span'); name.textContent = item.originalName;
     const size = document.createElement('small'); size.textContent = `${(item.sizeBytes/1048576).toFixed(1)} MB`;
@@ -99,12 +116,18 @@ function renderRecordings() {
   });
 }
 function renderSpeakers() {
+  const count = $('#speakerCount'); if (count) count.textContent = `${state.speakers.length} speakers`;
   const root = $('#speakers'); root.replaceChildren();
+  if (!state.speakers.length) {
+    const empty = document.createElement('div'); empty.className = 'empty-state';
+    empty.textContent = 'No speakers yet. Add one above.';
+    root.append(empty); return;
+  }
   state.speakers.forEach((speaker,index) => {
     const row = document.createElement('div'); row.className='speaker-item';
     const color = SPEAKER_COLORS[index % SPEAKER_COLORS.length];
     const marker = document.createElement('span'); marker.className='speaker-color-dot'; marker.style.background=color;
-    const input = document.createElement('input'); input.value=speaker.label; input.setAttribute('aria-label','Speaker label');
+    const input = document.createElement('input'); input.value=speaker.label; input.maxLength=80; input.setAttribute('aria-label',`Speaker label: ${speaker.label}`);
     input.addEventListener('change', async () => {
       try { await api(`/api/speakers/${speaker.id}`, {method:'PATCH',headers:{'Content-Type':'application/json'},body:JSON.stringify({label:input.value})}); await refresh(); notify('Saved locally'); }
       catch(e){ notify(e.message,true); }
@@ -132,15 +155,21 @@ function renderSegments() {
     if(item.id===state.activeSegmentId)card.classList.add('active');
     $('.start',card).value=item.start; $('.end',card).value=item.end;
     $('.transcript',card).value=item.text; $('.text-status',card).value=item.textStatus;
+    const attribution=resolveSegmentAttribution(item);
+    card.dataset.attribution=attribution;
+    const badge=$('.attribution-badge',card);
+    badge.dataset.state=attribution;
+    badge.textContent=attribution==='assigned'?'Assigned':attribution==='unknown'?'Unknown':'Unassigned';
     const firstSpeakerIndex=state.speakers.findIndex(s=>item.speakerIds.includes(s.id));
-    const color=firstSpeakerIndex>=0?SPEAKER_COLORS[firstSpeakerIndex%SPEAKER_COLORS.length]:'#64748b';
+    const color=attribution==='assigned'&&firstSpeakerIndex>=0?SPEAKER_COLORS[firstSpeakerIndex%SPEAKER_COLORS.length]
+      :attribution==='unknown'?UNKNOWN_TRACK_COLOR:UNASSIGNED_TRACK_COLOR;
     $('.segment-color-dot',card).style.background=color;
     $('.segment-speaker-label',card).textContent=item.speakerIds.length
-      ? item.speakerIds.map(id=>state.speakers.find(s=>s.id===id)?.label||'Unknown').join(' + ')
-      : 'Unassigned';
+      ? item.speakerIds.map(id=>state.speakers.find(s=>s.id===id)?.label||id).join(' + ')
+      : 'Speech segment';
     const speakerBox=$('.segment-speakers',card);
     const none=document.createElement('label'); none.className='speaker-choice';
-    const noneInput=document.createElement('input');noneInput.type='checkbox';noneInput.checked=item.speakerIds.length===0;noneInput.dataset.none='1';
+    const noneInput=document.createElement('input');noneInput.type='checkbox';noneInput.checked=item.speakerIds.length===0&&attribution!=='unknown';noneInput.dataset.none='1';
     none.append(noneInput,document.createTextNode('Unassigned'));speakerBox.append(none);
     state.speakers.forEach((speaker,index)=>{
       const label=document.createElement('label');label.className='speaker-choice';
@@ -165,6 +194,7 @@ function renderSegments() {
     $('.jump-segment',card).onclick=()=>{
       state.activeSegmentId=item.id;
       audio.currentTime=item.start;
+      ensureTimeVisible(item.start);
       renderSegments();
       audio.play().catch(()=>{});
     };
@@ -208,7 +238,9 @@ function resizeCanvas() {
   if(labels){
     labels.replaceChildren();
     layout.tracks.forEach(track=>{
-      const row=document.createElement('div');row.className='timeline-track-label';row.style.height=`${track.height}px`;
+      const row=document.createElement('div');
+      row.className='timeline-track-label'+(track.id===null?' is-unassigned':track.id==='unknown'?' is-unknown':'');
+      row.style.height=`${track.height}px`;
       const marker=document.createElement('span');marker.className='speaker-color-dot';marker.style.background=track.color;
       const name=document.createElement('span');name.className='timeline-track-name';name.textContent=track.label;
       const count=document.createElement('small');count.textContent=String(track.items.length);
@@ -241,11 +273,20 @@ function setWaveformZoom(nextZoom) {
   const next=zoomAroundCenter(state.duration,state.zoom,state.viewStart,nextZoom);
   state.zoom=next.zoom;state.viewStart=next.viewStart;syncWaveformControls();drawWaveform();
 }
+function ensureTimeVisible(time) {
+  if(!state.duration)return;
+  const view=getVisibleWindow(state.duration,state.zoom,state.viewStart);
+  if(time>=view.start&&time<=view.end)return;
+  const maxStart=Math.max(0,state.duration-view.span);
+  state.viewStart=Math.min(Math.max(0,time-view.span/2),maxStart);
+  syncWaveformControls();
+}
 function fillRoundedRect(context,x,y,width,height,radius) {
   const r=Math.min(radius,height/2,Math.max(0,width/2));
   if(typeof context.roundRect==='function'){context.beginPath();context.roundRect(x,y,width,height,r);context.fill();}
   else context.fillRect(x,y,width,height);
 }
+/* Canvas palette mirrors the design tokens in styles.css (marked canvas-sync). */
 function drawWaveform() {
   const width=canvas.clientWidth,height=state.timelineHeight||RULER_HEIGHT+WAVEFORM_HEIGHT+60;
   if(!width||!height)return;
@@ -254,8 +295,8 @@ function drawWaveform() {
   const view=getVisibleWindow(state.duration,state.zoom,state.viewStart);
   const timeToX=time=>((time-view.start)/Math.max(view.span,.001))*width;
 
-  ctx.fillStyle='#111d2b';ctx.fillRect(0,0,width,RULER_HEIGHT);
-  ctx.fillStyle='#0d1928';ctx.fillRect(0,WAVEFORM_TOP,width,WAVEFORM_HEIGHT);
+  ctx.fillStyle='#111a2b';ctx.fillRect(0,0,width,RULER_HEIGHT);
+  ctx.fillStyle='#0d1524';ctx.fillRect(0,WAVEFORM_TOP,width,WAVEFORM_HEIGHT);
   const baseline=WAVEFORM_TOP+WAVEFORM_HEIGHT/2;
   ctx.strokeStyle='#31445a';ctx.lineWidth=1;ctx.beginPath();ctx.moveTo(0,baseline);ctx.lineTo(width,baseline);ctx.stroke();
 
@@ -263,8 +304,8 @@ function drawWaveform() {
     const step=getAxisStep(view.span);
     for(let time=Math.ceil(view.start/step)*step;time<=view.end;time+=step){
       const x=timeToX(time);
-      ctx.strokeStyle='#243548';ctx.beginPath();ctx.moveTo(x,0);ctx.lineTo(x,height);ctx.stroke();
-      ctx.fillStyle='#a5b4c5';ctx.font='10px system-ui';ctx.textAlign='left';
+      ctx.strokeStyle='#22334c';ctx.beginPath();ctx.moveTo(x,0);ctx.lineTo(x,height);ctx.stroke();
+      ctx.fillStyle='#a7b4c9';ctx.font='10px system-ui';ctx.textAlign='left';
       ctx.fillText(formatAxisTime(time),Math.min(width-38,Math.max(2,x+3)),18);
     }
   }
@@ -278,7 +319,7 @@ function drawWaveform() {
       ctx.fillRect(x,baseline-h,1,Math.max(2,h*2));
     }
   }else{
-    ctx.fillStyle='#91a3b8';ctx.font='12px system-ui';ctx.textAlign='center';
+    ctx.fillStyle='#a7b4c9';ctx.font='12px system-ui';ctx.textAlign='center';
     ctx.fillText(state.recordingId?'Waveform unavailable — use the audio player and range fields below':'Import an audio file to display its waveform',width/2,baseline+4);
   }
 
@@ -287,26 +328,28 @@ function drawWaveform() {
     const right=Math.min(view.end,Math.max(state.selection.start,state.selection.end));
     if(right>left){
       const x=timeToX(left),w=timeToX(right)-x;
-      ctx.fillStyle='rgba(16,185,129,.24)';ctx.fillRect(x,WAVEFORM_TOP,w,WAVEFORM_HEIGHT);
+      ctx.fillStyle='rgba(52,211,153,.22)';ctx.fillRect(x,WAVEFORM_TOP,w,WAVEFORM_HEIGHT);
       ctx.strokeStyle='#34d399';ctx.strokeRect(x+.5,WAVEFORM_TOP+.5,Math.max(0,w-1),WAVEFORM_HEIGHT-1);
     }
   }
 
   let y=WAVEFORM_BOTTOM+8;
   (state.trackLayout||[]).forEach((track,index)=>{
-    ctx.fillStyle=index%2?'#101b29':'#0e1926';ctx.fillRect(0,y,width,track.height);
+    ctx.fillStyle=index%2?'#0f1929':'#111d2f';ctx.fillRect(0,y,width,track.height);
     ctx.strokeStyle='#26384b';ctx.beginPath();ctx.moveTo(0,y);ctx.lineTo(width,y);ctx.stroke();
     track.items.forEach(({segment,lane})=>{
       const left=Math.max(view.start,segment.start),right=Math.min(view.end,segment.end);
       if(right<=left)return;
       const x=timeToX(left),w=Math.max(2,timeToX(right)-x);
       const barY=y+5+lane*20,barHeight=16;
-      ctx.globalAlpha=segment.id===state.activeSegmentId?1:.88;
+      const isActive=segment.id===state.activeSegmentId;
+      ctx.globalAlpha=isActive?1:.9;
       ctx.fillStyle=track.color;fillRoundedRect(ctx,x,barY,w,barHeight,4);
       ctx.globalAlpha=1;
+      if(isActive){ctx.strokeStyle='#fbbf24';ctx.lineWidth=2;ctx.strokeRect(x-1,barY-1,w+2,barHeight+2);ctx.lineWidth=1;}
       if(w>48){
         ctx.save();ctx.beginPath();ctx.rect(x+5,barY,w-10,barHeight);ctx.clip();
-        ctx.fillStyle='#07111d';ctx.font='10px system-ui';ctx.textAlign='left';
+        ctx.fillStyle=readableTextColor(track.color);ctx.font='10px system-ui';ctx.textAlign='left';
         ctx.fillText(segment.text||'Speech',x+6,barY+11);ctx.restore();
       }
     });
@@ -373,6 +416,25 @@ canvas.addEventListener('pointerup',()=>{
 canvas.addEventListener('pointercancel',()=>{
   state.drag=null;state.selection=null;$('#createSegment').disabled=true;drawWaveform();
 });
+canvas.addEventListener('keydown',event=>{
+  if(!state.duration)return;
+  const step=event.shiftKey?10:1;
+  let handled=true;
+  switch(event.key){
+    case 'ArrowLeft': audio.currentTime=Math.max(0,audio.currentTime-step);ensureTimeVisible(audio.currentTime);break;
+    case 'ArrowRight': audio.currentTime=Math.min(state.duration,audio.currentTime+step);ensureTimeVisible(audio.currentTime);break;
+    case 'Home': audio.currentTime=0;ensureTimeVisible(0);break;
+    case 'End': audio.currentTime=Math.max(0,state.duration-0.05);ensureTimeVisible(audio.currentTime);break;
+    case '+': case '=': setWaveformZoom(state.zoom*1.5);break;
+    case '-': case '_': setWaveformZoom(state.zoom/1.5);break;
+    case ' ': case 'Spacebar': if(audio.paused)audio.play().catch(()=>{});else audio.pause();break;
+    case 'Escape':
+      state.drag=null;state.selection=null;$('#createSegment').disabled=true;
+      $('#selectionLabel').textContent='No range selected';drawWaveform();break;
+    default: handled=false;
+  }
+  if(handled)event.preventDefault();
+});
 $('#zoomOut').addEventListener('click',()=>setWaveformZoom(state.zoom/1.5));
 $('#zoomIn').addEventListener('click',()=>setWaveformZoom(state.zoom*1.5));
 $('#zoomFit').addEventListener('click',()=>setWaveformZoom(1));
@@ -391,12 +453,15 @@ $('#createSegment').onclick=async()=>{
     state.selection=null;$('#createSegment').disabled=true;$('#selectionLabel').textContent='No range selected';await refresh();notify('Segment saved locally');
   }catch(e){notify(e.message,true);}
 };
-$('#addSpeaker').onclick=async()=>{
-  const label=prompt('Speaker display label (for example: Speaker 1, A, Lecturer)');
-  if(!label?.trim())return;
-  try{await api('/api/speakers',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({label})});await refresh();notify('Speaker created');}
+$('#newSpeakerForm').addEventListener('submit',async event=>{
+  event.preventDefault();
+  const input=$('#newSpeakerLabel');
+  const label=input.value.trim();
+  if(!label){input.focus();return;}
+  try{await api('/api/speakers',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({label})});input.value='';await refresh();notify('Speaker created');}
   catch(e){notify(e.message,true);}
-};
+});
+$('#importAudio').addEventListener('click',()=>$('#audioFile').click());
 $('#audioFile').addEventListener('change',async event=>{
   const file=event.target.files?.[0];if(!file)return;
   const form=new FormData();form.append('audio',file);notify('Importing audio…');
